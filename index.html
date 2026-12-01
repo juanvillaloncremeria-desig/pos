@@ -245,7 +245,7 @@ const del=(t,id)=>{const r=mem[t].get(id);if(r){r.deleted=1;save(t,r)}};
 function wipeAll(){return Promise.all(TABLES.map(t=>{mem[t]=new Map();return new Promise(r=>{if(!idb)return r();const q=idb.transaction(t,'readwrite').objectStore(t).clear();q.onsuccess=q.onerror=()=>r()})}))}
 
 /* ============ configuración ============ */
-const APP_VER='2026-12-01 z';
+const APP_VER='2026-12-02 b';
 const TEMAS={
  marino:{n:'Azul marino y oro',c:'#1f3b63',l:'--bg:#f4f6f9;--surf2:#eaeef4;--ink:#152033;--mut:#5a6678;--line:#dce2ea;--pri:#1f3b63;--pri-ink:#fff;--pri-soft:#e2eaf5;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0d121a;--surf:#151c28;--surf2:#1e2735;--ink:#e8edf5;--mut:#97a4b8;--line:#283345;--pri:#82a8dc;--pri-ink:#0a1424;--pri-soft:#1b2b44;--acc:#e0ad4a;--acc-soft:#3a2f14'},
  esmeralda:{n:'Verde esmeralda',c:'#17624a',l:'--bg:#f3f6f4;--surf2:#e8efeb;--ink:#14211b;--mut:#5c6d63;--line:#d8e2dc;--pri:#17624a;--pri-ink:#fff;--pri-soft:#dcefe6;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0e1512;--surf:#17211c;--surf2:#202c26;--ink:#e8f0ea;--mut:#98a99f;--line:#2b3a32;--pri:#4cb88a;--pri-ink:#04150d;--pri-soft:#15322a;--acc:#e0ad4a;--acc-soft:#3a2f14'},
@@ -818,19 +818,24 @@ function productForm(id,defaults={}){
   <div class="field"><label>Unidad de venta</label><select id="f_unidad">${[...new Set([...UNIDADES,p.unidad].filter(Boolean))].map(u=>`<option ${u===p.unidad?'selected':''}>${esc(u)}</option>`).join('')}</select></div></div>
   <label class="row" style="gap:10px"><input type="checkbox" id="f_granel" ${+p.granel?'checked':''}><span><b>Se vende a granel</b> <span class="mut sm">(por peso o medida: aparece la báscula de cantidad/monto)</span></span></label>
   <div class="card flat"><div class="b sm">¿Lo compras en bulto, caja o paquete?</div><div class="fgrid" style="margin-top:6px"><div class="field"><label>Se compra por</label><select id="f_pn"><option value="">Directo por ${esc(p.unidad||'unidad')} (sin presentación)</option>${['Bulto','Costal','Caja','Paquete','Bolsa','Cubeta','Charola'].map(x=>`<option ${x===p.pres_nombre?'selected':''}>${x}</option>`).join('')}</select></div><div class="field"><label>Contiene (en unidades de venta)</label><input id="f_pc" type="number" step="any" inputmode="decimal" value="${p.pres_cant||''}" placeholder="Ej. 25 ó 24"></div></div><div class="xs mut">Ej. harina: Bulto que contiene 25 (kg). Coca: Caja que contiene 24 (pza). En Compras escribes el precio del bulto o caja y la app calcula el costo por kilo o pieza. El inventario y la venta siguen en ${esc(p.unidad||'kg')}.</div></div>
-  <div class="fgrid"><div class="field"><label>Costo por unidad de venta ($)</label><input id="f_costo" type="number" step="any" inputmode="decimal" value="${p.costo??''}"></div>
-  <div class="field"><label>Precio efectivo / menudeo ($)</label><input id="f_precio" type="number" step="any" inputmode="decimal" value="${p.precio??''}"></div>
-  <div class="field"><label>Precio mayoreo ($)</label><input id="f_may" type="number" step="any" inputmode="decimal" value="${p.mayoreo??''}"></div>
+  <div class="fgrid"><div class="field" id="fcpw" style="display:none"><label id="fcpl">Costo por bulto ($)</label><input id="f_cp" type="number" step="any" inputmode="decimal" placeholder="Lo que pagas por el bulto"></div>
+  <div class="field"><label id="fcl">Costo por ${esc(p.unidad||'pza')} ($)</label><input id="f_costo" type="number" step="any" inputmode="decimal" value="${p.costo??''}"></div>
+  <div class="field"><label id="fpl">Precio de venta por ${esc(p.unidad||'pza')} ($)</label><input id="f_precio" type="number" step="any" inputmode="decimal" value="${p.precio??''}"></div>
+  <div class="field"><label id="fml">Precio mayoreo por ${esc(p.unidad||'pza')} ($)</label><input id="f_may" type="number" step="any" inputmode="decimal" value="${p.mayoreo??''}"></div>
   <div class="field"><label>Mayoreo desde (cantidad)</label><input id="f_minmay" type="number" step="any" inputmode="decimal" value="${p.min_mayoreo??''}" placeholder="Opcional"></div></div>
-  <div class="xs mut" id="marg"></div>
+  <div class="xs mut" id="marg"></div><div class="xs mut">El costo se actualiza solo con cada compra. Con tarjeta se suma la comisión al cobrar; el precio no cambia.</div>
   <div class="fgrid"><div class="field"><label>Stock mínimo (aviso)</label><input id="f_min" type="number" step="any" inputmode="decimal" value="${p.stock_min??''}" placeholder="General: ${cfg().stock_min_default}"></div>
   ${old?`<div class="field"><label>Existencia actual</label><div class="row"><input value="${qf(stockOf(old.id))} ${esc(p.unidad||'')}" disabled><button type="button" class="btn" data-do="adj">Ajustar</button></div></div>`:`<div class="field"><label>Existencia inicial</label><input id="f_ini" type="number" step="any" inputmode="decimal" value="" placeholder="0"></div>`}</div>
   <label class="row" style="gap:10px"><input type="checkbox" id="f_act" ${p.activo!==0?'checked':''}><span>Producto activo (visible para vender)</span></label>
   <div class="card flat"><div class="hd" style="margin-bottom:8px"><h3 class="sp">Proveedores y costos</h3><button type="button" class="btn sm" data-do="addp">${ic('plus')} Proveedor</button></div><div id="pplist" class="list"></div></div></fieldset>
   <div class="mf">${old&&!ro?`<button class="btn bad" data-do="del" style="margin-right:auto">${ic('trash')}</button>`:''}<button class="btn" data-close>${ro?'Cerrar':'Cancelar'}</button>${ro?'':`<button class="btn pri" data-do="save">Guardar</button>`}</div>`,{wide:true,sticky:true});
   const img=imgPicker(m,'#pimg',p.imagen,{max:200,name:p.nombre});
-  const marg=()=>{const c=num(m.q('#f_costo').value),pr=num(m.q('#f_precio').value);m.q('#marg').textContent=pr>0&&c>0?`Utilidad menudeo: ${money(pr-c)} (${Math.round((pr-c)/pr*100)}% sobre precio)`:''};
-  ['#f_costo','#f_precio'].forEach(s=>m.q(s).addEventListener('input',marg));marg();
+  const marg=()=>{const c=num(m.q('#f_costo').value),pr=num(m.q('#f_precio').value),mg=num(m.q('#f_may').value),u=m.q('#f_unidad').value;const t=[];if(c>0&&pr>0)t.push(`Menudeo: ganas ${money(pr-c)} por ${u} (${Math.round((pr-c)/pr*100)}%)${pr<=c?' ⚠ pierdes':''}`);if(c>0&&mg>0)t.push(`Mayoreo: ganas ${money(mg-c)} por ${u} (${Math.round((mg-c)/mg*100)}%)${mg<=c?' ⚠ pierdes':''}`);m.q('#marg').textContent=t.join(' · ')};
+  const pres=()=>{const pn=m.q('#f_pn').value,pc=num(m.q('#f_pc').value),u=m.q('#f_unidad').value,on=!!pn&&pc>1;m.q('#fcpw').style.display=on?'':'none';m.q('#fcpl').textContent='Costo por '+(pn||'bulto').toLowerCase()+' ($)';m.q('#fcl').textContent='Costo por '+u+(on?' (se calcula solo)':'')+' ($)';m.q('#fpl').textContent='Precio de venta por '+u+' ($)';m.q('#fml').textContent='Precio mayoreo por '+u+' ($)';const c=num(m.q('#f_costo').value);if(on&&c>0)m.q('#f_cp').value=Math.round(c*pc*100)/100;return on?pc:0};
+  m.q('#f_cp').addEventListener('input',()=>{const pc=num(m.q('#f_pc').value);if(m.q('#f_pn').value&&pc>1){const v=num(m.q('#f_cp').value);m.q('#f_costo').value=v>0?Math.round(v/pc*10000)/10000:'';marg()}});
+  m.q('#f_costo').addEventListener('input',()=>{pres();marg()});
+  ['#f_pn','#f_pc','#f_unidad'].forEach(q=>m.q(q).addEventListener('input',()=>{pres();marg()}));
+  ['#f_precio','#f_may'].forEach(q=>m.q(q).addEventListener('input',marg));pres();marg();
   const drawPP=()=>{const vis=pp.filter(x=>!x._del),best=Math.min(...vis.map(x=>+x.costo||Infinity));
     m.q('#pplist').innerHTML=vis.length?vis.map(x=>{const i=pp.indexOf(x);return`<div class="row wrap"><select data-i="${i}" data-k="proveedor_id" style="flex:2;min-width:140px">${provs.map(v=>`<option value="${v.id}" ${v.id===x.proveedor_id?'selected':''}>${esc(v.nombre)}</option>`).join('')}</select><input data-i="${i}" data-k="costo" type="number" step="any" inputmode="decimal" value="${x.costo??''}" placeholder="Costo" style="flex:1;min-width:90px">${+x.costo>0&&+x.costo===best&&vis.length>1?'<span class="badge ok">Más barato</span>':''}<button type="button" class="btn sm ghost" data-do="rmp" data-i="${i}">${ic('trash')}</button></div>`}).join(''):`<div class="xs mut">${provs.length?'Sin proveedores. Agrega uno para comparar precios al comprar.':'Primero registra proveedores en la sección Proveedores.'}</div>`};
   m.el.addEventListener('change',e=>{const t=e.target;if(t.dataset.k&&t.dataset.i!==undefined){pp[+t.dataset.i][t.dataset.k]=t.dataset.k==='costo'?num(t.value):t.value;drawPP()}});
@@ -953,6 +958,19 @@ V.compras=()=>{
   $('#ctab').onclick=e=>{const b=e.target.closest('[data-t]');if(b){compTab=b.dataset.t;V.compras()}};
   compTab==='nueva'?compraNueva():compTab==='rec'?compraPorRecibir():compraHist()};
 const pedPend=()=>all('compras').filter(c=>c.estado==='pedido').length;
+let CC=[];
+function precioReview(){
+  const seen={};CC.forEach(x=>{seen[x.id]=seen[x.id]?{id:x.id,old:seen[x.id].old,nw:x.nw}:x});
+  const rows=Object.values(seen).filter(x=>Math.abs(x.nw-x.old)>0.004).map(x=>({p:get('productos',x.id),old:x.old,nw:x.nw})).filter(x=>x.p);
+  CC.forEach(x=>{const p=get('productos',x.id);if(p&&riesgoPrecio(p)&&!rows.some(y=>y.p.id===p.id))rows.push({p,old:+p.costo,nw:+p.costo})});CC=[];
+  if(!rows.length)return;
+  const sug=(cur,x)=>{cur=+cur||0;if(!(cur>0))return 0;if(x.nw>x.old&&x.old>0)return Math.max(cur,Math.ceil(x.nw*cur/x.old*2)/2);return cur};
+  const rr=rows.map(x=>{const p=x.p,pm=sug(p.precio,x),mm=sug(p.mayoreo,x);const bad=riesgoPrecio(p)||(pm>0&&pm<=x.nw)||(mm>0&&mm<=x.nw);return{...x,pm,mm,bad}});
+  const mg=(pr,c)=>pr>0&&c>0?Math.round((pr-c)/pr*100)+'%':'—';
+  const m=modal(`${mhead('Revisa tus precios de venta')}<div class="sm mut">Cambió el costo de estos productos. Te sugiero el precio nuevo para conservar tu ganancia; puedes cambiarlo antes de aplicar.</div><div class="list">${rr.map((x,i)=>`<div class="card flat" data-i="${i}"><div class="b">${esc(x.p.nombre)} <span class="xs mut">(por ${esc(x.p.unidad||'pza')})</span></div><div class="xs ${x.nw>x.old?'':'mut'}" style="${x.nw>x.old?'color:var(--bad)':''}">Costo ${x.old!==x.nw?money(x.old)+' → ':''}<b>${money(x.nw)}</b>${x.nw>x.old?' (subió)':x.nw<x.old?' (bajó)':''}</div><div class="row wrap" style="margin-top:6px;gap:8px"><label class="xs" style="flex:1">Menudeo<input type="number" step="0.01" inputmode="decimal" data-f="precio" value="${x.pm||''}"><span class="xs mut">antes ${money(x.p.precio||0)} · gana <b data-g="precio">${mg(x.pm,x.nw)}</b></span></label>${+x.p.mayoreo>0?`<label class="xs" style="flex:1">Mayoreo<input type="number" step="0.01" inputmode="decimal" data-f="mayoreo" value="${x.mm||''}"><span class="xs mut">antes ${money(x.p.mayoreo)} · gana <b data-g="mayoreo">${mg(x.mm,x.nw)}</b></span></label>`:''}</div>${x.bad?'<div class="xs" style="color:var(--bad);margin-top:4px">⚠ Con este costo vendes sin ganancia. Sube el precio.</div>':''}</div>`).join('')}</div><div class="mf"><button class="btn" data-close>Dejar así</button><button class="btn pri" id="prap">Aplicar precios</button></div>`);
+  m.el.addEventListener('input',e=>{const inp=e.target.closest('input[data-f]');if(!inp)return;const x=rr[+inp.closest('[data-i]').dataset.i];const g=inp.parentElement.querySelector('[data-g]');if(g)g.textContent=mg(+inp.value,x.nw)});
+  m.el.querySelector('#prap').onclick=()=>{let bad=0;rr.forEach((x,i)=>{const box=m.el.querySelector(`[data-i="${i}"]`),p=get('productos',x.p.id);box.querySelectorAll('input[data-f]').forEach(inp=>{const v=+inp.value;if(v>0){if(v<=x.nw)bad++;p[inp.dataset.f]=v}});save('productos',p)});m.close();toast(bad?'Precios aplicados. Ojo: '+bad+' quedó sin ganancia':'Precios actualizados','ok')};
+}
 const riesgoPrecio=p=>+p.costo>0&&((+p.mayoreo>0&&+p.mayoreo<=+p.costo)||(+p.precio>0&&+p.precio<=+p.costo)||(+p.precio>0&&+p.mayoreo>+p.precio));
 const presOf=p=>p&&p.pres_nombre&&+p.pres_cant>1?{n:p.pres_nombre,c:+p.pres_cant}:null;
 const lf=l=>{const pr=presOf(get('productos',l.pid));return l.mode==='pres'&&pr?pr.c:1};
@@ -1040,10 +1058,10 @@ function compraNueva(){
       const items=arr.map(l=>{const p=get('productos',l.pid);return{pid:l.pid,nombre:p?p.nombre:'',unidad:p?p.unidad:'',qty:lq(l),costo:l.costo,importe:limp(l),devuelto:(+l.dev>0?lqo(l)-lq(l):0),pres:l.mode==='pres'?(Math.round((l.qty-(+l.dev||0))*1000)/1000)+' '+lunit(l):''}});
       const total=r2(sumBy(items,i=>i.importe));
       const c=save('compras',{id:uid(),folio:nf(),fecha:new Date().toISOString(),dia:today(),proveedor_id:prov,proveedor:prov?provName(prov):'',items,total,metodo:draft.metodo,pagada:draft.metodo==='credito'?0:1,nota:draft.nota,usuario_id:U().id,caja_id:caja?caja.id:''});
-      items.forEach(i=>{addMov(i.pid,i.qty,'compra',c.id,c.folio);const p=get('productos',i.pid);if(p&&cfg().auto_costo==1&&i.costo>0){p.costo=i.costo;save('productos',p)}
+      items.forEach(i=>{addMov(i.pid,i.qty,'compra',c.id,c.folio);const p=get('productos',i.pid);if(p&&cfg().auto_costo==1&&i.costo>0){CC.push({id:p.id,old:+p.costo||0,nw:i.costo});p.costo=i.costo;save('productos',p)}
         if(prov&&i.costo>0){let pr=all('precios_prov').find(x=>x.producto_id===i.pid&&x.proveedor_id===prov);if(pr)Object.assign(pr,{costo:i.costo,fecha:today()});else pr={id:uid(),producto_id:i.pid,proveedor_id:prov,costo:i.costo,fecha:today()};save('precios_prov',pr)}});
       if(caja)save('caja_mov',{id:uid(),caja_id:caja.id,tipo:'salida',concepto:'Compra '+c.folio+(prov?' · '+provName(prov):''),monto:total,fecha:new Date().toISOString(),usuario_id:U().id,compra_id:c.id})});
-    const n=Object.keys(groups).length;const malos=ls.map(l=>get('productos',l.pid)).filter((x,i,a)=>x&&riesgoPrecio(x)&&a.indexOf(x)===i);draft={lines:[],metodo:'efectivo',nota:''};toast(`Compra registrada (${n} proveedor${n===1?'':'es'}). Inventario actualizado.`);if(malos.length){const mm=modal(`${mhead('Revisa estos precios')}<div class="sm">Con el nuevo costo, el precio de venta o de mayoreo quedó igual o por debajo de lo que te cuesta. Corrígelo para no perder:</div><div class="list">${malos.map(x=>`<button class="item" data-id="${x.id}"><div class="sp"><div class="b">${esc(x.nombre)}</div><div class="xs mut">Costo ${money(x.costo)} · Menudeo ${money(x.precio)} · Mayoreo ${money(x.mayoreo||0)}</div></div><span class="badge bad">Corregir</span></button>`).join('')}</div><div class="mf"><button class="btn pri" data-close>Luego</button></div>`);mm.el.addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b){mm.close();productForm(b.dataset.id)}})}renderTop();compTab='hist';V.compras()}
+    const n=Object.keys(groups).length;draft={lines:[],metodo:'efectivo',nota:''};toast(`Compra registrada (${n} proveedor${n===1?'':'es'}). Inventario actualizado.`);precioReview();renderTop();compTab='hist';V.compras()}
   draw()}
 function compraPorRecibir(){
   const a=all('compras').filter(c=>c.estado==='pedido').sort((x,y)=>x.fecha<y.fecha?1:-1);
@@ -1067,11 +1085,10 @@ function recibirPedido(c){
     let caja=null;if(met==='efectivo'){caja=await needCaja();if(!caja)return}
     const prov=c.proveedor_id;c.items=ok.map(x=>({...x.i,qty:Math.round(x.qty*x.f*1000)/1000,costo:Math.round(x.pc/x.f*10000)/10000,importe:r2(x.qty*x.pc),pres:x.f>1?x.qty+' '+x.u:'',pedido:Math.round(x.ped*x.f*1000)/1000,devuelto:Math.round(Math.max(0,x.ped-x.qty)*x.f*1000)/1000}));
     c.total=r2(sumBy(c.items,i=>i.importe));c.metodo=met;c.pagada=met==='credito'?0:1;c.estado='recibida';c.fecha_pedido=c.fecha;c.fecha=new Date().toISOString();c.dia=today();c.nota=m.q('#rn').value;c.usuario_id=U().id;c.caja_id=caja?caja.id:'';save('compras',c);
-    c.items.forEach(i=>{addMov(i.pid,i.qty,'compra',c.id,c.folio);const p=get('productos',i.pid);if(p&&cfg().auto_costo==1&&i.costo>0){p.costo=i.costo;save('productos',p)}
+    c.items.forEach(i=>{addMov(i.pid,i.qty,'compra',c.id,c.folio);const p=get('productos',i.pid);if(p&&cfg().auto_costo==1&&i.costo>0){CC.push({id:p.id,old:+p.costo||0,nw:i.costo});p.costo=i.costo;save('productos',p)}
       if(prov&&i.costo>0)saveQuote(i.pid,prov,i.costo)});
     if(caja)save('caja_mov',{id:uid(),caja_id:caja.id,tipo:'salida',concepto:'Compra '+c.folio+(prov?' · '+provName(prov):''),monto:c.total,fecha:new Date().toISOString(),usuario_id:U().id,compra_id:c.id});
-    const malos=c.items.map(i=>get('productos',i.pid)).filter((x,i,a)=>x&&riesgoPrecio(x)&&a.indexOf(x)===i);
-    m.close();renderTop();toast('Pedido recibido. Inventario actualizado.');if(malos.length)toast('Revisa precios (quedaron debajo del costo): '+malos.map(x=>x.nombre).join(', '),'warn');compTab='hist';V.compras()}}
+        m.close();renderTop();toast('Pedido recibido. Inventario actualizado.');precioReview();compTab='hist';V.compras()}}
 function sendPedidoRec(c,v){const text=`*Pedido · ${cfg().negocio}*\nPara: ${v.nombre}\n\n${(c.items||[]).map(i=>`• ${i.pres||qf(i.qty)+' '+(i.unidad||'pza')} ${i.nombre}`).join('\n')}\n\nGracias.`;shareModel('Pedido a '+v.nombre,pedidoModel(v.nombre,(c.items||[]).map(i=>({nombre:i.nombre,det:i.pres||(qf(i.qty)+' '+(i.unidad||'pza')),imp:i.importe>0?money(i.importe):''})),c.total,c.folio),text,{tel:v.telefono||'',email:v.email||'',subject:'Pedido · '+cfg().negocio})}
 function compraHist(){
   const a=all('compras').filter(c=>c.estado!=='pedido'&&c.estado!=='cancelado').sort((x,y)=>x.fecha<y.fecha?1:-1).slice(0,100);
