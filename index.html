@@ -245,7 +245,7 @@ const del=(t,id)=>{const r=mem[t].get(id);if(r){r.deleted=1;save(t,r)}};
 function wipeAll(){return Promise.all(TABLES.map(t=>{mem[t]=new Map();return new Promise(r=>{if(!idb)return r();const q=idb.transaction(t,'readwrite').objectStore(t).clear();q.onsuccess=q.onerror=()=>r()})}))}
 
 /* ============ configuración ============ */
-const APP_VER='2026-12-02 b';
+const APP_VER='2026-12-02 c';
 const TEMAS={
  marino:{n:'Azul marino y oro',c:'#1f3b63',l:'--bg:#f4f6f9;--surf2:#eaeef4;--ink:#152033;--mut:#5a6678;--line:#dce2ea;--pri:#1f3b63;--pri-ink:#fff;--pri-soft:#e2eaf5;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0d121a;--surf:#151c28;--surf2:#1e2735;--ink:#e8edf5;--mut:#97a4b8;--line:#283345;--pri:#82a8dc;--pri-ink:#0a1424;--pri-soft:#1b2b44;--acc:#e0ad4a;--acc-soft:#3a2f14'},
  esmeralda:{n:'Verde esmeralda',c:'#17624a',l:'--bg:#f3f6f4;--surf2:#e8efeb;--ink:#14211b;--mut:#5c6d63;--line:#d8e2dc;--pri:#17624a;--pri-ink:#fff;--pri-soft:#dcefe6;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0e1512;--surf:#17211c;--surf2:#202c26;--ink:#e8f0ea;--mut:#98a99f;--line:#2b3a32;--pri:#4cb88a;--pri-ink:#04150d;--pri-soft:#15322a;--acc:#e0ad4a;--acc-soft:#3a2f14'},
@@ -480,21 +480,22 @@ async function btPrint_(R){
 /* ============ shell, login, navegación ============ */
 const V={};let view='pos';
 /* ============ ventas y tickets (historial) ============ */
-let vtP='hoy',vtQ='';
+let vtP='hoy',vtQ='',vtPed=false;
 V.ventas=()=>{
   const adm=isAdmin(),t=today(),ay=dayStr(new Date(Date.now()-864e5)),d7=dayStr(new Date(Date.now()-6*864e5)),mes=t.slice(0,8)+'01';
   const rng={hoy:[t,t],ayer:[ay,ay],'7':[d7,t],mes:[mes,t],todo:['0000','9999']}[vtP];
   const q=norm(vtQ);
-  const lst=all('ventas').filter(v=>v.dia>=rng[0]&&v.dia<=rng[1]&&(adm||v.usuario_id===U().id)&&(!q||norm((v.folio||'')+' '+(v.cliente_nombre||'')).includes(q))).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
+  const isPed=v=>v.canal==='pedido'&&!v.cancelada&&v.estado!=='pagada',nPed=all('ventas').filter(isPed).length;
+  const lst=all('ventas').filter(v=>(vtPed?isPed(v):(v.dia>=rng[0]&&v.dia<=rng[1]))&&(adm||v.usuario_id===U().id)&&(!q||norm((v.folio||'')+' '+(v.cliente_nombre||'')).includes(q))).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
   const tot=r2(sumBy(lst.filter(v=>!v.cancelada),v=>v.total));
   $('#main').innerHTML=`<div class="hd"><h2>Ventas y tickets <span class="mut sm">(${lst.length})</span></h2><div class="b num" style="font-size:18px">${money(tot)}</div></div>
-  <div class="row wrap" style="margin-bottom:10px"><div class="seg" id="vtp">${[['hoy','Hoy'],['ayer','Ayer'],['7','7 días'],['mes','Este mes'],['todo','Todas']].map(([k,l])=>`<button data-p="${k}" class="${vtP===k?'on':''}">${l}</button>`).join('')}</div><input id="vtq" class="sp" placeholder="Buscar por folio o cliente" value="${esc(vtQ)}" style="min-width:180px"></div>
-  <div class="list" id="vtl">${lst.slice(0,200).map(v=>{const est=v.cancelada?'Cancelada':v.estado==='pagada'?'Pagada':v.estado==='credito'?'Crédito':'Pendiente';const col=v.cancelada?'var(--bad)':v.estado==='pagada'?'var(--pri)':'var(--acc)';return`<button class="item" data-id="${v.id}"><div class="sp"><div class="b">${esc(v.folio||'')} · ${esc(v.cliente_nombre||'Público general')}</div><div class="xs mut">${fmtDT(v.fecha)} · ${(v.items||[]).length} productos · ${esc((get('usuarios',v.usuario_id)||{}).nombre||'')}</div></div><div style="text-align:right"><div class="num b">${money(v.total)}</div><div class="xs" style="color:${col};font-weight:700">${est}${v.saldo>0.004&&!v.cancelada?' · debe '+money(v.saldo):''}</div></div></button>`}).join('')||'<div class="hint">No hay ventas en este periodo.</div>'}</div>`;
-  $('#vtp').onclick=e=>{const b=e.target.closest('[data-p]');if(b){vtP=b.dataset.p;V.ventas()}};
+  <div class="row wrap" style="margin-bottom:10px"><div class="seg" id="vtp">${[['hoy','Hoy'],['ayer','Ayer'],['7','7 días'],['mes','Este mes'],['todo','Todas']].map(([k,l])=>`<button data-p="${k}" class="${vtP===k?'on':''}">${l}</button>`).join('')}</div><button class="btn ${vtPed?'pri':''}" id="vped">${ic('cart')} Pedidos por entregar${nPed?' ('+nPed+')':''}</button><input id="vtq" class="sp" placeholder="Buscar por folio o cliente" value="${esc(vtQ)}" style="min-width:180px"></div>
+  <div class="list" id="vtl">${lst.slice(0,200).map(v=>{const est=v.cancelada?'Cancelada':v.estado==='pagada'?'Pagada':v.estado==='credito'?'Crédito':'Pendiente';const col=v.cancelada?'var(--bad)':v.estado==='pagada'?'var(--pri)':'var(--acc)';return`<button class="item" data-id="${v.id}"><div class="sp"><div class="b">${esc(v.folio||'')} · ${esc(v.cliente_nombre||'Público general')}</div><div class="xs mut">${v.canal==='pedido'&&v.entrega&&!v.cancelada&&v.estado!=='pagada'?'<b style="color:var(--acc)">Entrega '+fmtD(v.entrega)+'</b> · ':''}${fmtDT(v.fecha)} · ${(v.items||[]).length} productos · ${esc((get('usuarios',v.usuario_id)||{}).nombre||'')}</div></div><div style="text-align:right"><div class="num b">${money(v.total)}</div><div class="xs" style="color:${col};font-weight:700">${est}${v.saldo>0.004&&!v.cancelada?' · debe '+money(v.saldo):''}</div></div></button>`}).join('')||'<div class="hint">No hay ventas en este periodo.</div>'}</div>`;
+  $('#vtp').onclick=e=>{const b=e.target.closest('[data-p]');if(b){vtP=b.dataset.p;vtPed=false;V.ventas()}};$('#vped').onclick=()=>{vtPed=!vtPed;V.ventas()};
   $('#vtq').oninput=debounce(e=>{vtQ=e.target.value;V.ventas();const i=$('#vtq');i.focus();i.setSelectionRange(vtQ.length,vtQ.length)},250);
   $('#vtl').onclick=e=>{const b=e.target.closest('[data-id]');if(!b)return;const v=get('ventas',b.dataset.id);if(!v)return;
-    const m=modal(`${mhead('Venta '+esc(v.folio||''))}<div class="row wrap"><button class="btn pri sp" data-do="pr">${ic('print')} Imprimir</button><button class="btn sp" data-do="sh">${ic('share')} WhatsApp / correo</button>${adm&&!v.cancelada?`<button class="btn sp" data-do="cx" style="color:var(--bad)">${ic('trash')} Cancelar venta</button>`:''}</div><div style="overflow:auto;max-height:55dvh;border-radius:10px;border:1px solid var(--line);margin-top:10px"><div class="ticket w${esc(cfg().papel)}">${ticketHTML(v,null)}</div></div>`);
-    m.do.pr=()=>printSmart(ticketModel(v,null),ticketHTML(v,null));m.do.sh=()=>shareTicket(v,null);m.do.cx=async()=>{m.close();await cancelSale(v.id);V.ventas()}}};
+    const m=modal(`${mhead('Venta '+esc(v.folio||''))}<div class="row wrap">${v.canal==='pedido'&&!v.cancelada&&v.estado!=='pagada'?`<button class="btn pri sp" data-do="ent">${ic('wallet')} Entregar y cobrar</button><button class="btn sp" data-do="psu">${ic('print')} Imprimir para surtir</button><button class="btn sp" data-do="pwa" style="background:#25d366;border-color:#25d366;color:#04210f">${ic('msg')} Avisar por WhatsApp</button>`:''}<button class="btn ${v.canal==='pedido'&&v.estado!=='pagada'?'':'pri '}sp" data-do="pr">${ic('print')} Imprimir</button><button class="btn sp" data-do="sh">${ic('share')} WhatsApp / correo</button>${adm&&!v.cancelada?`<button class="btn sp" data-do="cx" style="color:var(--bad)">${ic('trash')} Cancelar venta</button>`:''}</div><div style="overflow:auto;max-height:55dvh;border-radius:10px;border:1px solid var(--line);margin-top:10px"><div class="ticket w${esc(cfg().papel)}">${ticketHTML(v,null)}</div></div>`);
+    m.do.pr=()=>printSmart(ticketModel(v,null),ticketHTML(v,null));m.do.sh=()=>shareTicket(v,null);m.do.psu=()=>printSurtir(v);m.do.pwa=()=>{m.close();sendPedidoWA(v)};m.do.ent=()=>{m.close();reopenSale(v.id);setTimeout(()=>startPayment(),500)};m.do.cx=async()=>{m.close();await cancelSale(v.id);V.ventas()}}};
 
 
 const NAV=[['inicio','Inicio','home'],['pos','Vender','cart'],['ventas','Ventas y tickets','list'],['productos','Productos','box'],['clientes','Clientes','users'],['ruta','Ruta y visitas','pin'],['cobranza','Cobranza','wallet'],['compras','Compras','truck'],['proveedores','Proveedores','store'],['inventario','Inventario','layers'],['caja','Caja','cash'],['reportes','Reportes','chart'],['ajustes','Ajustes','gear']];
@@ -619,7 +620,7 @@ function renderCart(){
   <div class="tl"><span class="sm">Total negociado</span><input id="tneg" type="number" step="any" inputmode="decimal" placeholder="${c.subtotal}" value="${cart.total_neg??''}" style="width:130px;text-align:right" ${ep?'':'disabled'}></div>
   ${c.descuento?`<div class="tl sm" style="color:var(--warn)"><span>${c.descuento>0?'Descuento':'Ajuste'}</span><b class="num">${money(-c.descuento)}</b></div>`:''}
   <div class="tl big"><span>Total</span><span class="num">${money(c.base)}</span></div>
-  <div class="row"><button class="btn" data-a="clear" ${nitems?'':'disabled'}>Vaciar</button><button class="btn" data-a="hold" ${nitems?'':'disabled'}>Pendiente</button><button class="btn pri lg sp" data-a="pay" ${nitems?'':'disabled'}>Cobrar ${money(c.base)}</button></div></div>`;
+  <div class="row" style="margin-bottom:6px"><button class="btn sm sp" data-a="paste" style="background:#25d366;border-color:#25d366;color:#04210f">${ic('msg')} Pegar pedido de WhatsApp</button></div><div class="row"><button class="btn" data-a="clear" ${nitems?'':'disabled'}>Vaciar</button><button class="btn" data-a="hold" ${nitems?'':'disabled'}>Pendiente</button><button class="btn pri lg sp" data-a="pay" ${nitems?'':'disabled'}>Cobrar ${money(c.base)}</button></div></div>`;
   const cb=$('#cbar');if(cb){cb.innerHTML=`${ic('cart')}<span class="sp">${nitems?`${nitems} partida${nitems===1?'':'s'} · ${money(c.base)}`:'Carrito vacío'}</span><span>Ver ›</span>`}
 }
 V.pos=()=>{
@@ -649,7 +650,7 @@ V.pos=()=>{
     else if(a==='pres'){const it=cart.items[i],pr=presOf(get('productos',it.pid));if(pr){it.qty=Math.round((Math.floor(it.qty/pr.c+1e-9)+1)*pr.c*1000)/1000;renderCart()}}
     else if(a==='inc'||a==='dec'){const it=cart.items[i],p=get('productos',it.pid),st=+p.granel?0.25:1;it.qty=Math.max(0,Math.round((it.qty+(a==='inc'?st:-st))*1000)/1000);if(it.qty<=0)cart.items.splice(i,1);renderCart()}
     else if(a==='clear'){ask('¿Vaciar el carrito?','Vaciar',true).then(y=>{if(y){resetCart();renderCart();renderCatalog()}})}
-    else if(a==='hold')holdSale();
+    else if(a==='hold')holdSale();else if(a==='paste')pegarPedido();
     else if(a==='pay')startPayment()};
   cr.onchange=e=>{const t=e.target;if(t.id==='tneg'){const v=t.value.trim();cart.total_neg=v===''?null:Math.max(0,num(v));renderCart();return}
     const i=+t.dataset.i,it=cart.items[i];if(!it)return;
@@ -682,9 +683,65 @@ function cajaTotals(c){
   return{ef,tj,tr,ent,sal,recargo:r2(sumBy(ps,p=>p.recargo)),nVentas:vs.length,totalVentas,credito:r2(Math.max(0,totalVentas-cobVenta)),abonos,esperado:r2((+c.fondo||0)+ef+ent-sal),mv,ps}}
 
 /* ---- cobro ---- */
+function pedidoText(v){const cl=v.cliente_id&&get('clientes',v.cliente_id),n=(v.cliente_nombre||'').split(' ')[0];
+  return `Hola${n?' '+n:''}, este es su pedido ${v.folio} de ${cfg().negocio}:\n\n`+(v.items||[]).map(i=>`• ${qf(i.qty)} ${i.unidad||''} ${i.nombre} — ${money(i.importe)}`).join('\n')+`\n\n*Total: ${money(v.total)}*`+(v.entrega?`\nEntrega: ${fmtD(v.entrega)}`:'')+(v.nota?`\nNota: ${v.nota}`:'')+`\n\n¿Lo confirmamos? Gracias.`}
+function sendPedidoWA(v){const cl=v.cliente_id&&get('clientes',v.cliente_id),m=modal(`${mhead('Enviar pedido por WhatsApp')}<div class="field"><label>WhatsApp del cliente</label><input id="pw" inputmode="tel" value="${esc((cl&&cl.telefono)||'')}" placeholder="10 dígitos"></div><div class="field"><label>Mensaje</label><textarea id="pt" rows="9">${esc(pedidoText(v))}</textarea></div><div class="mf"><button class="btn" data-close>Cerrar</button><button class="btn" data-do="cp">${ic('copy')} Copiar</button><button class="btn pri" data-do="wa" style="background:#25d366;border-color:#25d366;color:#04210f">${ic('msg')} Abrir WhatsApp</button></div>`);
+  m.do.cp=()=>{navigator.clipboard&&navigator.clipboard.writeText(m.q('#pt').value);toast('Copiado')};
+  m.do.wa=()=>{const n=waNumber(m.q('#pw').value);if(n.length<10){toast('Escribe el número de WhatsApp','warn');return}window.open(`https://wa.me/${n}?text=${encodeURIComponent(m.q('#pt').value)}`,'_blank')}}
+function surtirModel(v){const c=cfg(),R=[];
+  R.push({t:'cb',text:'PEDIDO PARA SURTIR'});R.push({t:'c',text:c.negocio});R.push({t:'hr'});
+  R.push({t:'kv',a:'Folio',b:v.folio||''});R.push({t:'kv',a:'Cliente',b:v.cliente_nombre||'Público general',big:1});
+  const cl=v.cliente_id&&get('clientes',v.cliente_id);if(cl&&cl.telefono)R.push({t:'kv',a:'Tel',b:cl.telefono});
+  if(v.entrega)R.push({t:'kv',a:'ENTREGA',b:fmtD(v.entrega),big:1});
+  R.push({t:'kv',a:'Fecha',b:fmtDT(v.fecha)});R.push({t:'hr'});
+  (v.items||[]).forEach(i=>R.push({t:'item',name:i.nombre,det:'[  ] '+qf(i.qty)+' '+(i.unidad||''),imp:''}));
+  R.push({t:'hr'});if(v.nota){R.push({t:'l',text:'NOTA: '+v.nota});R.push({t:'hr'})}
+  R.push({t:'kv',a:'TOTAL A COBRAR',b:money(v.total),big:1,tot:1});return R}
+function printSurtir(v){printSmart(surtirModel(v))}
+function pegarPedido(){
+  const m=modal(`${mhead('Pegar pedido de WhatsApp')}<div class="sm mut">Pega aquí el mensaje que te mandó el cliente desde tu catálogo. Se cargan los productos al carrito.</div><textarea id="pgt" rows="9" style="width:100%" placeholder="Pega el mensaje completo (incluye la línea Código: RQ|…)"></textarea><div class="mf"><button class="btn" data-close>Cancelar</button><button class="btn pri" data-do="ok">Cargar al carrito</button></div>`);
+  m.do.ok=()=>{const t=m.q('#pgt').value,mm=t.match(/RQ\|([A-Za-z0-9:._|-]+)/);if(!mm){toast('No encontré el código del pedido (línea "Código: RQ|…"). Agrega los productos a mano.','warn');return}
+    let ok=0,miss=0;mm[1].split('|').forEach(x=>{const [id,q]=x.split(':'),qty=+q;if(!id||!(qty>0))return;if(get('productos',id)){addToCart(id,qty);ok++}else miss++});
+    const g=k=>{const z=t.match(new RegExp('^\\s*'+k+'\\s*:\\s*(.+)$','mi'));return z?z[1].trim():''};
+    const nombre=g('Cliente'),tel=g('Tel').replace(/\D/g,''),ent=g('Entrega'),nota=g('Nota');
+    if(tel.length>=10){const cl=all('clientes').find(c=>String(c.telefono||'').replace(/\D/g,'').slice(-10)===tel.slice(-10));if(cl)cart.cliente_id=cl.id}
+    cart.wa={nombre,tel,nota:['WhatsApp'+(nombre?': '+nombre:'')+(tel?' '+tel:''),ent&&'Pide para: '+ent,nota].filter(Boolean).join(' · ')};
+    m.close();renderCart();toast(ok+' producto(s) cargado(s)'+(miss?' · '+miss+' ya no existe(n)':'')+'. Revisa y pulsa Pendiente.',miss?'warn':'ok')}}
+function catalogoWeb(){
+  const ps=all('productos').filter(p=>p.activo!==0&&+p.precio>0).sort((a,b)=>(a.categoria||'').localeCompare(b.categoria||'')||a.nombre.localeCompare(b.nombre));
+  const url=new URL('catalogo.html',location.href).href;
+  const m=modal(`${mhead('Catálogo para tus clientes')}<div class="sm mut">Crea una página con tus ${ps.length} productos y precios. El cliente elige, y su pedido te llega por WhatsApp ya escrito.</div>
+  <div class="field"><label>WhatsApp donde recibes pedidos</label><input id="cw" inputmode="tel" value="${esc(cfg().telefono||'')}" placeholder="10 dígitos"></div>
+  <div class="card flat"><div class="b sm">Cómo publicarlo (una sola vez por cambio de precios)</div><ol class="xs" style="margin:6px 0 0 18px"><li>Pulsa <b>Descargar catálogo</b>.</li><li>Sube el archivo <b>catalogo.html</b> a tu GitHub (donde subes index.html).</li><li>Manda este enlace a tus clientes:<br><b class="ell" style="display:block;user-select:all">${esc(url)}</b></li></ol></div>
+  <div class="xs mut">Los precios del catálogo son los de hoy. Si cambias precios, descárgalo y súbelo otra vez.</div>
+  <div class="mf"><button class="btn" data-close>Cerrar</button><button class="btn" data-do="cp">${ic('copy')} Copiar enlace</button><button class="btn" data-do="wa" style="background:#25d366;border-color:#25d366;color:#04210f">${ic('msg')} Mandar enlace</button><button class="btn pri" data-do="dl">${ic('down')} Descargar catálogo</button></div>`);
+  m.do.cp=()=>{navigator.clipboard&&navigator.clipboard.writeText(url);toast('Enlace copiado')};
+  m.do.wa=()=>window.open('https://wa.me/?text='+encodeURIComponent(`Hola, este es el catálogo de ${cfg().negocio}. Elige lo que necesitas y mándanos tu pedido por WhatsApp:\n${url}`),'_blank');
+  m.do.dl=()=>{const n=waNumber(m.q('#cw').value);if(n.length<10){toast('Escribe el WhatsApp donde recibes pedidos','warn');return}
+    const D=ps.map(p=>({i:p.id,n:p.nombre,c:p.categoria||'Otros',u:p.unidad||'pza',p:+p.precio,g:+p.granel?1:0}));
+    const html=catalogoHTML(D,n,cfg().negocio,cfg().leyenda||'');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download='catalogo.html';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);toast('Descargado: sube catalogo.html a GitHub','ok')}}
+function catalogoHTML(D,tel,neg,ley){
+  const j=x=>JSON.stringify(x).replace(/</g,'\\u003c');
+  return '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(neg)+' · Pedidos</title><style>'+
+  ':root{--b:#fff;--t:#14213d;--m:#667;--l:#e3e6ec;--p:#0b5d3b;--a:#25d366}*{box-sizing:border-box}body{margin:0;font:16px system-ui,Roboto,Arial;background:#f4f6f9;color:var(--t);padding-bottom:90px}header{background:var(--p);color:#fff;padding:14px 16px}h1{margin:0;font-size:20px}header div{opacity:.85;font-size:13px}.w{max-width:680px;margin:0 auto;padding:0 12px}input,textarea{width:100%;padding:11px;border:1px solid var(--l);border-radius:10px;font:inherit;background:#fff}.cats{display:flex;gap:6px;overflow:auto;padding:10px 0}.cats button{white-space:nowrap;border:1px solid var(--l);background:#fff;border-radius:99px;padding:7px 13px;font:inherit}.cats button.on{background:var(--p);color:#fff;border-color:var(--p)}.it{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--l);border-radius:12px;padding:10px 12px;margin:8px 0}.it .n{flex:1}.it b{display:block}.it small{color:var(--m)}.st{display:flex;align-items:center;gap:4px}.st button{width:38px;height:38px;border-radius:50%;border:1px solid var(--l);background:#fff;font-size:20px}.st span{min-width:34px;text-align:center;font-weight:700}.bar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--l);padding:10px 12px}.bar button{width:100%;max-width:680px;display:block;margin:0 auto;padding:14px;border:0;border-radius:12px;background:var(--a);color:#04210f;font:700 17px system-ui}.bar button:disabled{opacity:.45}.f{background:#fff;border-radius:12px;padding:12px;margin:10px 0;display:grid;gap:8px}.hid{display:none}</style></head><body><header><h1>'+esc(neg)+'</h1><div>'+esc(ley||'Haz tu pedido por WhatsApp')+'</div></header><div class="w"><input id="q" placeholder="Buscar producto" style="margin-top:12px"><div class="cats" id="cats"></div><div id="list"></div><div class="f hid" id="form"><b>Tus datos</b><input id="nom" placeholder="Tu nombre"><input id="tel" inputmode="tel" placeholder="Tu teléfono (opcional)"><input id="ent" placeholder="¿Para cuándo lo necesitas? (ej. mañana 5 pm)"><textarea id="nota" rows="2" placeholder="Notas (domicilio, indicaciones)"></textarea></div></div><div class="bar"><button id="go" disabled>Agrega productos</button></div>'+
+  '<scr'+'ipt>var D='+j(D)+',TEL="'+tel+'",NEG='+j(neg)+',cart={},cat="";'+
+  'function $(i){return document.getElementById(i)}function m(n){return "$"+(+n).toFixed(2)}function q2(n){return Math.round(n*100)/100}'+
+  'function tot(){var t=0,n=0;D.forEach(function(p){var c=cart[p.i];if(c){t+=c*p.p;n++}});return[q2(t),n]}'+
+  'function draw(){var s=$("q").value.toLowerCase(),cs=[];D.forEach(function(p){if(cs.indexOf(p.c)<0)cs.push(p.c)});$("cats").innerHTML=["Todo"].concat(cs).map(function(c){return "<button data-c=\\""+(c=="Todo"?"":c)+"\\" class=\\""+((c=="Todo"?"":c)==cat?"on":"")+"\\">"+c+"</button>"}).join("");'+
+  '$("list").innerHTML=D.filter(function(p){return(!cat||p.c==cat)&&(!s||p.n.toLowerCase().indexOf(s)>=0)}).map(function(p){return "<div class=\\"it\\"><div class=\\"n\\"><b>"+p.n+"</b><small>"+m(p.p)+" / "+p.u+"</small></div><div class=\\"st\\"><button data-i=\\""+p.i+"\\" data-d=\\"-1\\">−</button><span>"+(cart[p.i]||0)+"</span><button data-i=\\""+p.i+"\\" data-d=\\"1\\">+</button></div></div>"}).join("")||"<p>Sin resultados</p>";bar()}'+
+  'function bar(){var r=tot(),b=$("go");$("form").className="f"+(r[1]?"":" hid");b.disabled=!r[1];b.textContent=r[1]?"Enviar pedido por WhatsApp · "+m(r[0]):"Agrega productos"}'+
+  '$("cats").onclick=function(e){if(e.target.dataset&&e.target.tagName=="BUTTON"){cat=e.target.dataset.c;draw()}};$("q").oninput=draw;'+
+  '$("list").onclick=function(e){var b=e.target;if(!b.dataset||!b.dataset.i)return;var p=D.filter(function(x){return x.i==b.dataset.i})[0],st=p.g?0.5:1,v=q2((cart[p.i]||0)+st*(+b.dataset.d));if(v<=0)delete cart[p.i];else cart[p.i]=v;b.parentNode.querySelector("span").textContent=cart[p.i]||0;bar()};'+
+  '$("go").onclick=function(){var L=[],code=[];D.forEach(function(p){var c=cart[p.i];if(c){L.push("• "+c+" "+p.u+" "+p.n+" — "+m(c*p.p));code.push(p.i+":"+c)}});var t=[ "*Pedido para "+NEG+"*"];if($("nom").value)t.push("Cliente: "+$("nom").value);if($("tel").value)t.push("Tel: "+$("tel").value);if($("ent").value)t.push("Entrega: "+$("ent").value);t.push("");t=t.concat(L);t.push("","*Total aprox: "+m(tot()[0])+"* (se confirma al surtir)");if($("nota").value)t.push("Nota: "+$("nota").value);t.push("","Código: RQ|"+code.join("|"));window.open("https://wa.me/"+TEL+"?text="+encodeURIComponent(t.join("\\n")),"_blank")};'+
+  'draw();</scr'+'ipt></body></html>'}
 async function holdSale(){
   const c=cartCalc();if(!c.lines.length)return;
-  const r=commitSale({pendiente:true});toast('Venta guardada como pendiente · '+r.v.folio);afterSale(r,false);}
+  const edit=cart.venta_id&&get('ventas',cart.venta_id),cl=cart.cliente_id&&get('clientes',cart.cliente_id);
+  const m=modal(`${mhead('Guardar como pedido')}<div class="sm mut">${cl?'Cliente: <b>'+esc(cl.nombre)+'</b>':'Sin cliente (puedes elegirlo arriba en el carrito)'} · Total <b>${money(c.base)}</b>. Se aparta el producto y se cobra cuando lo entregues.</div>
+  <div class="fgrid"><div class="field"><label>Fecha de entrega</label><input id="he" type="date" value="${esc((edit&&edit.entrega)||'')}"></div><div class="field"><label>Nota (opcional)</label><input id="hn" value="${esc((edit&&edit.nota)||(cart.wa&&cart.wa.nota)||'')}" placeholder="Ej. a domicilio, pasa por él a las 5"></div></div>
+  <div class="mf"><button class="btn" data-close>Cancelar</button><button class="btn" data-do="ok">Guardar pedido</button><button class="btn" data-do="pr">${ic('print')} Guardar e imprimir</button><button class="btn pri" data-do="wa" style="background:#25d366;border-color:#25d366;color:#04210f">${ic('msg')} Guardar y enviar por WhatsApp</button></div>`);
+  const go2=(send,prn)=>{const ent=m.q('#he').value,nota=m.q('#hn').value.trim();m.close();const r=commitSale({pendiente:true});r.v.entrega=ent;r.v.nota=nota;r.v.canal='pedido';save('ventas',r.v);toast('Pedido guardado · '+r.v.folio);if(prn)printSurtir(r.v);if(view==='pos'){renderCart();renderCatalog()}renderTop();if(send)sendPedidoWA(r.v)};
+  m.do.ok=()=>go2(false);m.do.wa=()=>go2(true);m.do.pr=()=>go2(false,true)}
 async function startPayment(){
   const c=cartCalc();if(!c.lines.length)return;
   if(!await needCaja())return;
@@ -790,7 +847,7 @@ let prodQ='',prodF='todos';
 V.productos=arg=>{
   if(arg==='bajo'||arg==='agotado')prodF=arg;
   const ed=canEditCat();
-  $('#main').innerHTML=`<div class="hd"><h2>Productos <span class="mut sm" id="pcount"></span></h2>${ed?`<button class="btn" id="pimp">${ic('down')} Importar</button><button class="btn pri" id="pnew">${ic('plus')} Nuevo</button>`:''}</div>
+  $('#main').innerHTML=`<div class="hd"><h2>Productos <span class="mut sm" id="pcount"></span></h2><button class="btn" id="plp">${ic('msg')} Lista de precios</button>${ed?`<button class="btn" id="pcw">${ic('share')} Catálogo web</button>`:''}${ed?`<button class="btn" id="pimp">${ic('down')} Importar</button><button class="btn pri" id="pnew">${ic('plus')} Nuevo</button>`:''}</div>
   <div class="sticky-search" style="margin-bottom:10px"><input id="pq3" placeholder="Buscar por nombre, código o categoría…" value="${esc(prodQ)}" autocomplete="off"><button class="btn" id="pscan3">${ic('scan')}</button></div>
   <div class="seg" id="pfil" style="margin-bottom:12px">${[['todos','Todos'],['bajo','Stock bajo'],['agotado','Agotados'],['riesgo','Revisar precios'],['granel','A granel'],['inactivo','Inactivos']].map(([k,l])=>`<button data-f="${k}" class="${prodF===k?'on':''}">${l}</button>`).join('')}</div><div class="list" id="plist"></div>`;
   const draw=()=>{const toks=norm(prodQ).split(/\s+/).filter(Boolean);
@@ -804,8 +861,16 @@ V.productos=arg=>{
   $('#pscan3').onclick=()=>scanner(code=>{const p=all('productos').find(x=>x.codigo&&String(x.codigo)===code);if(p)productForm(p.id);else if(ed)ask(`Código ${code} no existe. ¿Crear producto?`,'Crear').then(y=>y&&productForm(null,{codigo:code}));else toast('No encontrado','bad')});
   $('#pfil').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;prodF=b.dataset.f;$$('#pfil button').forEach(x=>x.classList.toggle('on',x===b));draw()};
   $('#plist').onclick=e=>{const b=e.target.closest('[data-id]');if(b)productForm(b.dataset.id)};
+  $('#plp').onclick=()=>listaPrecios();{const b=$('#pcw');if(b)b.onclick=()=>catalogoWeb()}
   if(ed){$('#pnew').onclick=()=>productForm(null);$('#pimp').onclick=()=>importDialog('productos')}
 };
+function listaPrecios(){
+  const cats=[...new Set(all('productos').filter(p=>p.activo!==0&&+p.precio>0).map(p=>p.categoria||'Otros'))].sort();let sel=new Set(cats);
+  const build=()=>{const hoy=fmtD(today());let o=`*${cfg().negocio}*\nLista de precios · ${hoy}\n`;cats.filter(c=>sel.has(c)).forEach(c=>{const ps=all('productos').filter(p=>p.activo!==0&&+p.precio>0&&(p.categoria||'Otros')===c).sort((a,b)=>a.nombre.localeCompare(b.nombre));if(!ps.length)return;o+=`\n*${c}*\n`+ps.map(p=>`• ${p.nombre} — ${money(p.precio)}/${p.unidad||'pza'}${+p.mayoreo>0&&+p.min_mayoreo>0?` (desde ${qf(p.min_mayoreo)}: ${money(p.mayoreo)})`:''}`).join('\n')+'\n'});return o+`\nPedidos: ${cfg().telefono||''}`};
+  const m=modal(`${mhead('Lista de precios para WhatsApp')}<div class="row wrap" id="lpc">${cats.map(c=>`<label class="badge" style="cursor:pointer"><input type="checkbox" data-c="${esc(c)}" checked> ${esc(c)}</label>`).join('')}</div><textarea id="lpt" rows="12" style="margin-top:8px;width:100%">${esc(build())}</textarea><div class="mf"><button class="btn" data-close>Cerrar</button><button class="btn" data-do="cp">${ic('copy')} Copiar</button><button class="btn pri" data-do="wa" style="background:#25d366;border-color:#25d366;color:#04210f">${ic('msg')} Abrir WhatsApp</button></div>`);
+  m.q('#lpc').onchange=e=>{const c=e.target.dataset.c;if(c==null)return;e.target.checked?sel.add(c):sel.delete(c);m.q('#lpt').value=build()};
+  m.do.cp=()=>{navigator.clipboard&&navigator.clipboard.writeText(m.q('#lpt').value);toast('Copiado')};
+  m.do.wa=()=>window.open('https://wa.me/?text='+encodeURIComponent(m.q('#lpt').value),'_blank')}
 function productForm(id,defaults={}){
   const old=id?get('productos',id):null,ro=!canEditCat(),p=old||{activo:1,unidad:'pza',granel:0,...defaults};
   const cats=[...new Set(all('productos').map(x=>x.categoria).filter(Boolean))].sort(),provs=all('proveedores').sort((a,b)=>a.nombre.localeCompare(b.nombre));
