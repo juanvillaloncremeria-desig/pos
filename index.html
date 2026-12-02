@@ -245,7 +245,7 @@ const del=(t,id)=>{const r=mem[t].get(id);if(r){r.deleted=1;save(t,r)}};
 function wipeAll(){return Promise.all(TABLES.map(t=>{mem[t]=new Map();return new Promise(r=>{if(!idb)return r();const q=idb.transaction(t,'readwrite').objectStore(t).clear();q.onsuccess=q.onerror=()=>r()})}))}
 
 /* ============ configuración ============ */
-const APP_VER='2026-12-02 c';
+const APP_VER='2026-12-02 e';
 const TEMAS={
  marino:{n:'Azul marino y oro',c:'#1f3b63',l:'--bg:#f4f6f9;--surf2:#eaeef4;--ink:#152033;--mut:#5a6678;--line:#dce2ea;--pri:#1f3b63;--pri-ink:#fff;--pri-soft:#e2eaf5;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0d121a;--surf:#151c28;--surf2:#1e2735;--ink:#e8edf5;--mut:#97a4b8;--line:#283345;--pri:#82a8dc;--pri-ink:#0a1424;--pri-soft:#1b2b44;--acc:#e0ad4a;--acc-soft:#3a2f14'},
  esmeralda:{n:'Verde esmeralda',c:'#17624a',l:'--bg:#f3f6f4;--surf2:#e8efeb;--ink:#14211b;--mut:#5c6d63;--line:#d8e2dc;--pri:#17624a;--pri-ink:#fff;--pri-soft:#dcefe6;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0e1512;--surf:#17211c;--surf2:#202c26;--ink:#e8f0ea;--mut:#98a99f;--line:#2b3a32;--pri:#4cb88a;--pri-ink:#04150d;--pri-soft:#15322a;--acc:#e0ad4a;--acc-soft:#3a2f14'},
@@ -455,15 +455,23 @@ const BT={dev:null,ch:null};
 async function btConnect(){
   if(BT.ch&&BT.dev&&BT.dev.gatt.connected)return BT.ch;
   if(!navigator.bluetooth)throw new Error('Este navegador no permite Bluetooth. Usa Chrome en Android o en PC.');
-  const dev=BT.dev||await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0xFFE0,0xFF00,0xFF02,0xFEE7,0xAE30,0xAF30,'000018f0-0000-1000-8000-00805f9b34fb','e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455']});
+  let dev=BT.dev;
+  if(!dev&&navigator.bluetooth.getDevices){try{const sv=JSON.parse(localStorage.getItem('bt_last')||'null');if(sv){const ds=await navigator.bluetooth.getDevices();dev=ds.find(d=>d.id===sv.id)||ds.find(d=>d.name&&d.name===sv.name)||null}}catch(e){}}
+  if(!dev)dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:[0xFFE0,0xFF00,0xFF02,0xFEE7,0xAE30,0xAF30,'000018f0-0000-1000-8000-00805f9b34fb','e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455']});
   const srv=await dev.gatt.connect();let ch=null;
   for(const s of await srv.getPrimaryServices()){for(const c of await s.getCharacteristics()){if(c.properties.writeWithoutResponse||c.properties.write){ch=c;break}}if(ch)break}
   if(!ch)throw new Error('No encontré cómo enviar datos a esa impresora');
-  if(!dev._l){dev._l=1;dev.addEventListener('gattserverdisconnected',()=>{BT.ch=null})}BT.dev=dev;BT.ch=ch;return ch}
+  if(!dev._l){dev._l=1;dev.addEventListener('gattserverdisconnected',()=>{BT.ch=null})}BT.dev=dev;BT.ch=ch;try{localStorage.setItem('bt_last',JSON.stringify({id:dev.id,name:dev.name||''}))}catch(e){}return ch}
+/* al abrir la app: reconecta sola la impresora ya vinculada (sin cuadro de selección) */
+async function btAuto(){try{if(isAndroid()||!navigator.bluetooth||!navigator.bluetooth.getDevices||BT.dev||!localStorage.getItem('bt_last'))return;const sv=JSON.parse(localStorage.getItem('bt_last')),ds=await navigator.bluetooth.getDevices(),d=ds.find(x=>x.id===sv.id)||ds.find(x=>x.name&&x.name===sv.name);if(d){BT.dev=d;await Promise.race([btConnect(),new Promise((_,j)=>setTimeout(()=>j(0),10000))])}}catch(e){BT.dev=BT.ch?BT.dev:null}}
+
 let btQ=Promise.resolve();
 const btQueue=fn=>{const p=btQ.then(fn,fn);btQ=p.catch(()=>{});return p};
 function btProg(t){let e=document.getElementById('btprog');if(t==null){if(e)e.remove();return}if(!e){e=document.createElement('div');e.id='btprog';e.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111c;color:#fff;padding:10px 16px;border-radius:12px;font-weight:700;z-index:99999;backdrop-filter:blur(4px)';document.body.appendChild(e)}e.textContent=t}
-async function btPrint(R){btProg('Preparando impresión…');try{return await btPrint_(R)}finally{btProg(null)}}
+let btIdle=0;
+/* suelta la impresora poco después de imprimir, para que el celular (u otro equipo) pueda usarla */
+function btRelease(){clearTimeout(btIdle);btIdle=setTimeout(()=>{try{if(BT.dev&&BT.dev.gatt.connected)BT.dev.gatt.disconnect()}catch(e){}BT.ch=null},8000)}
+async function btPrint(R){clearTimeout(btIdle);btProg('Preparando impresión…');try{return await btPrint_(R)}finally{btProg(null);btRelease()}}
 async function btPrint_(R){
   const [ch,cv]=await Promise.all([Promise.race([btConnect(),new Promise((_,rj)=>setTimeout(()=>rj(new Error('La impresora no responde')),12000))]),ticketCanvas(R)]),W=cv.width,H=cv.height,wb=W/8,d=cv.getContext('2d').getImageData(0,0,W,H).data,bytes=new Uint8Array(wb*H);
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;if(d[i]*.3+d[i+1]*.59+d[i+2]*.11<150)bytes[y*wb+(x>>3)]|=0x80>>(x&7)}
@@ -1469,7 +1477,7 @@ function ajNegocio(){
   <div><button class="btn pri lg" id="asv">Guardar cambios</button></div></div>`;
   $('#a_tema').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;setCfg({tema:b.dataset.k});applyTema();$$('#a_tema .swatch').forEach(x=>x.classList.toggle('on',x===b))};
   $('#a_btv').onchange=e=>{setCfg({bt_vel:e.target.value});toast('Velocidad guardada')};
-  $('#a_btc').onclick=async()=>{try{await btConnect();toast('Impresora conectada: '+(BT.dev.name||'Bluetooth'))}catch(e){BT.dev=null;BT.ch=null;toast('No se pudo conectar: '+(e.message||e),'bad')}};
+  $('#a_btc').onclick=async()=>{try{await btConnect();btRelease();toast('Impresora conectada: '+(BT.dev.name||'Bluetooth')+'. Se libera sola tras imprimir.')}catch(e){BT.dev=null;BT.ch=null;toast('No se pudo conectar: '+(e.message||e),'bad')}};
   $('#a_btt').onclick=()=>{const R=[{t:'c',big:1,text:cfg().negocio},{t:'hr'},{t:'c',text:'PRUEBA DE IMPRESIÓN'},{t:'kv',a:'Fecha',b:fmtDT(new Date().toISOString())},{t:'kv',a:'TOTAL',b:money(123.45),big:1},{t:'hr'},{t:'c',text:'Si lees esto, tu impresora funciona'}];printSmart(R,renderTicket(R))};
   const lg=imgPicker({q:s=>$(s)},'#alogo',c.logo,{max:220,type:'image/png',name:c.negocio});
   $('#asv').onclick=()=>{setCfg({negocio:$('#a_neg').value.trim()||CFGDEF.negocio,telefono:$('#a_tel').value.trim(),email:$('#a_mail').value.trim(),direccion:$('#a_dir').value.trim(),leyenda:$('#a_ley').value.trim(),papel:$('#a_pap').value,bloqueo_min:+$('#a_blq').value,ticket_fs:+$('#a_tfs').value||24,recargo_tarjeta:num($('#a_rec').value),stock_min_default:num($('#a_smd').value),pais:$('#a_pais').value.replace(/\D/g,'')||'52',editar_precios:$('#a_ep').checked?1:0,vender_sin_stock:$('#a_ss').checked?1:0,auto_costo:$('#a_ac').checked?1:0,autoprint:$('#a_ap').checked?1:0,logo:lg.value});
