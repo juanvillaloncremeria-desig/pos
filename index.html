@@ -127,10 +127,10 @@ td.r,th.r{text-align:right}
 .line{border:1px solid var(--line);border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px;background:var(--bg)}
 .line .t{display:flex;gap:8px;align-items:flex-start}
 .line .t .n{flex:1;font-weight:650;line-height:1.2;min-width:0}
-.line .q{display:flex;align-items:center;gap:6px}
+.line .q{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .line .q input{min-height:38px;padding:4px 6px;text-align:center;font-weight:700;width:76px}
 .line .q .pp{width:92px;text-align:right}
-.line .q .btn{min-height:38px;min-width:38px;padding:0}
+.line .q .btn{min-height:38px;min-width:38px;padding:0 8px;font-size:13px}
 .line .q .tot{margin-left:auto;font-weight:800;font-size:16px}
 .line .neg{border-color:var(--acc);background:var(--acc-soft)}
 .cart-f{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
@@ -247,7 +247,7 @@ const del=(t,id)=>{const r=mem[t].get(id);if(r){r.deleted=1;save(t,r)}};
 function wipeAll(){return Promise.all(TABLES.map(t=>{mem[t]=new Map();return new Promise(r=>{if(!idb)return r();const q=idb.transaction(t,'readwrite').objectStore(t).clear();q.onsuccess=q.onerror=()=>r()})}))}
 
 /* ============ configuración ============ */
-const APP_VER='2026-12-09 a';
+const APP_VER='2026-12-09 b';
 const TEMAS={
  marino:{n:'Azul marino y oro',c:'#1f3b63',l:'--bg:#f4f6f9;--surf2:#eaeef4;--ink:#152033;--mut:#5a6678;--line:#dce2ea;--pri:#1f3b63;--pri-ink:#fff;--pri-soft:#e2eaf5;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0d121a;--surf:#151c28;--surf2:#1e2735;--ink:#e8edf5;--mut:#97a4b8;--line:#283345;--pri:#82a8dc;--pri-ink:#0a1424;--pri-soft:#1b2b44;--acc:#e0ad4a;--acc-soft:#3a2f14'},
  esmeralda:{n:'Verde esmeralda',c:'#17624a',l:'--bg:#f3f6f4;--surf2:#e8efeb;--ink:#14211b;--mut:#5c6d63;--line:#d8e2dc;--pri:#17624a;--pri-ink:#fff;--pri-soft:#dcefe6;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0e1512;--surf:#17211c;--surf2:#202c26;--ink:#e8f0ea;--mut:#98a99f;--line:#2b3a32;--pri:#4cb88a;--pri-ink:#04150d;--pri-soft:#15322a;--acc:#e0ad4a;--acc-soft:#3a2f14'},
@@ -356,7 +356,7 @@ function ticketModel(v,pago){
     const rec=r2(sumBy(ps,p=>p.recargo)),mets=[...new Set(ps.filter(p=>p.monto>0).map(p=>p.metodo))];
     const its=v.items||[],tot=r2(v.total+rec),ratio=v.total>0?tot/v.total:1,subC=rec?r2(v.subtotal*ratio):v.subtotal,imps=rec?cardScale(its.map(i=>i.importe),subC):its.map(i=>i.importe);
     R.push({t:'l',text:'Nombre'});R.push({t:'l',text:'Cant x Precio          Importe'});R.push({t:'hr'});
-    its.forEach((i,k)=>R.push({t:'item',name:i.nombre,det:`${qf(i.qty)} x ${money(rec&&+i.qty?imps[k]/i.qty:i.precio)}`,imp:money(imps[k])}));
+    its.forEach((i,k)=>R.push({t:'item',name:i.nombre,det:+i.uc>0?`${qf(i.qty/i.uc)} ${String(i.un||'caja').toLowerCase()} x ${money((rec&&+i.qty?imps[k]/i.qty:i.precio)*i.uc)}`:`${qf(i.qty)} x ${money(rec&&+i.qty?imps[k]/i.qty:i.precio)}`,imp:money(imps[k])}));
     R.push({t:'hr'});
     if(+v.descuento)R.push({t:'kv',a:'Subtotal',b:money(subC)}),R.push({t:'kv',a:+v.descuento>0?'Descuento':'Ajuste',b:money(rec?-r2(subC-tot):-v.descuento)});
     R.push({t:'kv',a:'TOTAL A PAGAR',b:money(tot),big:1,tot:1});
@@ -633,8 +633,8 @@ function renderCart(){
   const nitems=cart.items.length,units=sumBy(cart.items,i=>i.qty);
   el.innerHTML=`<div class="cart-h"><div class="row"><button class="btn sm sp" data-a="cli" style="justify-content:flex-start">${ic('user')}<span class="ell">${cl?esc(cl.nombre):'Mostrador (sin cliente)'}</span></button><div class="seg"><button class="${cart.esquema==='menudeo'?'on':''}" data-a="esq" data-v="menudeo">Menudeo</button><button class="${cart.esquema==='mayoreo'?'on':''}" data-a="esq" data-v="mayoreo">Mayoreo</button></div><button class="btn sm ghost cartclose" data-a="hide" aria-label="Cerrar carrito">${ic('x')}</button></div>
   ${edit?`<div class="hint">Editando ${esc(edit.folio)} · ya pagado ${money(pagadoDe(edit.id))}. Agrega productos y guarda.</div>`:''}</div>
-  <div class="cart-l">${c.lines.length?c.lines.map((l,i)=>{const neg=Math.abs(l.precio-l.lista)>0.001,gr=+l.p.granel;return`<div class="line"><div class="t"><div class="n">${esc(l.p.nombre)}${gr?' <span class="badge acc">granel</span>':''}<div class="xs mut">${l.cj>0?`Caja ${money(l.cp)} × ${qf(l.cj)} · `:''}Lista ${money(l.lista)} / ${esc(l.p.unidad||'pza')}${l.may?' · <b>mayoreo</b>':''}${l.it.qty>stockOf(l.p.id)?` · <span style="color:var(--bad)">existencia ${qf(stockOf(l.p.id))}</span>`:''}</div></div><button class="btn sm ghost" data-a="rm" data-i="${i}" aria-label="Quitar">${ic('trash')}</button></div>
-  <div class="q"><button class="btn sm" data-a="dec" data-i="${i}">${ic('minus')}</button><input type="number" step="${gr?'any':'1'}" inputmode="decimal" value="${qf(l.it.qty)}" data-ci="qty" data-i="${i}" aria-label="Cantidad"><button class="btn sm" data-a="inc" data-i="${i}">${ic('plus')}</button>${(+l.p.mayoreo>0||+l.p.pres_mayoreo>0)?`<button class="btn sm ${l.may?'pri':''}" data-a="lmay" data-i="${i}" title="Mayoreo solo para este producto">Mayoreo</button>`:''}${presOf(l.p)?`<button class="btn sm acc" data-a="pres" data-i="${i}" title="Completar ${esc(presOf(l.p).n)} (${qf(presOf(l.p).c)})">${esc(presOf(l.p).n)}</button>`:''}${presOf(l.p)?`<button class="btn sm" data-a="presed" data-i="${i}" title="Cantidad en ${esc(presOf(l.p).n.toLowerCase())}s y piezas">${ic('edit')}</button>`:''}<span class="xs mut">×</span><input class="pp ${neg?'neg':''}" type="number" step="any" inputmode="decimal" value="${l.precio}" data-ci="pr" data-i="${i}" ${ep?'':'disabled'} aria-label="Precio unitario"><span class="tot num">${money(l.importe)}</span></div>${neg?`<div class="xs" style="color:var(--warn)">Precio negociado (lista ${money(l.lista)})</div>`:''}</div>`}).join(''):`<div class="empty">${ic('cart')}<div style="margin-top:6px">Toca un producto o escanea su código para agregarlo.</div></div>`}</div>
+  <div class="cart-l">${c.lines.length?c.lines.map((l,i)=>{const neg=Math.abs(l.precio-l.lista)>0.001,gr=+l.p.granel,pc=presOf(l.p),cu=!!pc&&l.it.u==='caja',k=cu?pc.c:1;return`<div class="line"><div class="t"><div class="n">${esc(l.p.nombre)}${gr?' <span class="badge acc">granel</span>':''}<div class="xs mut">${cu?`Lista ${money(l.lista*k)} / ${esc(pc.n.toLowerCase())} · ${qf(l.it.qty)} ${esc(l.p.unidad||'pza')}`:`${l.cj>0?`Caja ${money(l.cp)} × ${qf(l.cj)} · `:''}Lista ${money(l.lista)} / ${esc(l.p.unidad||'pza')}`}${l.may?' · <b>mayoreo</b>':''}${l.it.qty>stockOf(l.p.id)?` · <span style="color:var(--bad)">existencia ${qf(stockOf(l.p.id))}</span>`:''}</div></div><button class="btn sm ghost" data-a="rm" data-i="${i}" aria-label="Quitar">${ic('trash')}</button></div>
+  <div class="q"><button class="btn sm" data-a="dec" data-i="${i}">${ic('minus')}</button><input type="number" step="${gr||cu?'any':'1'}" inputmode="decimal" value="${qf(l.it.qty/k)}" data-ci="qty" data-i="${i}" aria-label="${cu?'Cantidad de '+esc(pc.n.toLowerCase())+'s':'Cantidad'}"><button class="btn sm" data-a="inc" data-i="${i}">${ic('plus')}</button>${(+l.p.mayoreo>0||+l.p.pres_mayoreo>0)?`<button class="btn sm ${l.may?'pri':''}" data-a="lmay" data-i="${i}" title="Mayoreo solo para este producto">${l.may?'✓ ':''}Mayoreo</button>`:''}${pc?`<button class="btn sm ${cu?'pri':'acc'}" data-a="pres" data-i="${i}" title="Vender por ${esc(pc.n.toLowerCase())} completa (${qf(pc.c)} ${esc(l.p.unidad||'pza')}) al precio de ${esc(pc.n.toLowerCase())}">${cu?'✓ ':''}${esc(pc.n)}</button>`:''}${presOf(l.p)?`<button class="btn sm" data-a="presed" data-i="${i}" title="Cantidad en ${esc(presOf(l.p).n.toLowerCase())}s y piezas">${ic('edit')}</button>`:''}<span class="xs mut">${cu?'× '+esc(pc.n.toLowerCase())+' a':'×'}</span><input class="pp ${neg?'neg':''}" type="number" step="any" inputmode="decimal" value="${Math.round(l.precio*k*100)/100}" data-ci="pr" data-i="${i}" ${ep?'':'disabled'} aria-label="Precio unitario"><span class="tot num">${money(l.importe)}</span></div>${neg?`<div class="xs" style="color:var(--warn)">Precio negociado (lista ${money(l.lista*k)})</div>`:''}</div>`}).join(''):`<div class="empty">${ic('cart')}<div style="margin-top:6px">Toca un producto o escanea su código para agregarlo.</div></div>`}</div>
   <div class="cart-f"><div class="tl sm"><span>${nitems} partida${nitems===1?'':'s'} · ${qf(units)} unid.</span><span class="num">Subtotal ${money(c.subtotal)}</span></div>
   <div class="tl"><span class="sm">Total negociado</span><input id="tneg" type="number" step="any" inputmode="decimal" placeholder="${c.subtotal}" value="${cart.total_neg??''}" style="width:130px;text-align:right" ${ep?'':'disabled'}></div>
   ${c.descuento?`<div class="tl sm" style="color:var(--warn)"><span>${c.descuento>0?'Descuento':'Ajuste'}</span><b class="num">${money(-c.descuento)}</b></div>`:''}
@@ -668,16 +668,16 @@ V.pos=()=>{
       const m=modal(`${mhead('Cantidad · '+esc(p.nombre))}<div class="fgrid"><div class="field"><label>${esc(pr.n)}s completos (puede ser 1.5)</label><input id="pe_c" type="number" step="any" inputmode="decimal" value="${cj}"></div><div class="field"><label>+ ${esc(p.unidad||'pza')} sueltos</label><input id="pe_r" type="number" step="any" inputmode="decimal" value="${rs}"></div></div><div class="card flat"><div class="tl"><span>Total</span><b class="num" id="pe_t"></b></div></div><div class="mf"><button class="btn" data-close>Cancelar</button><button class="btn pri" data-do="ok">Aceptar</button></div>`);
       const tot=()=>Math.round((num(m.q('#pe_c').value)*pr.c+num(m.q('#pe_r').value))*1000)/1000;const sh=()=>m.q('#pe_t').textContent=qf(tot())+' '+(p.unidad||'');m.el.addEventListener('input',sh);sh();
       m.do.ok=()=>{const q=tot();if(q<=0){m.close();return}it.qty=q;m.close();renderCart()}}}
-    else if(a==='pres'){const it=cart.items[i],pr=presOf(get('productos',it.pid));if(pr){it.qty=Math.round((Math.floor(it.qty/pr.c+1e-9)+1)*pr.c*1000)/1000;renderCart()}}
-    else if(a==='inc'||a==='dec'){const it=cart.items[i],p=get('productos',it.pid),st=+p.granel?0.25:1;it.qty=Math.max(0,Math.round((it.qty+(a==='inc'?st:-st))*1000)/1000);if(it.qty<=0)cart.items.splice(i,1);renderCart()}
+    else if(a==='pres'){const it=cart.items[i],pr=presOf(get('productos',it.pid));if(pr){if(it.u==='caja'){delete it.u}else{it.u='caja';it.qty=Math.round(Math.max(1,Math.ceil(it.qty/pr.c-1e-9))*pr.c*1000)/1000}it.pm=null;renderCart()}}
+    else if(a==='inc'||a==='dec'){const it=cart.items[i],p=get('productos',it.pid),pc0=presOf(p),st=it.u==='caja'&&pc0?pc0.c:(+p.granel?0.25:1);it.qty=Math.max(0,Math.round((it.qty+(a==='inc'?st:-st))*1000)/1000);if(it.qty<=0)cart.items.splice(i,1);renderCart()}
     else if(a==='clear'){ask('¿Vaciar el carrito?','Vaciar',true).then(y=>{if(y){resetCart();renderCart();renderCatalog()}})}
     else if(a==='hold')holdSale();else if(a==='paste')pegarPedido();
     else if(a==='pay')startPayment()};
   cr.oninput=e=>{if(e.target.id==='cnv')cart.nota=e.target.value};
   cr.onchange=e=>{const t=e.target;if(t.id==='tneg'){const v=t.value.trim();cart.total_neg=v===''?null:Math.max(0,num(v));renderCart();return}
     const i=+t.dataset.i,it=cart.items[i];if(!it)return;
-    if(t.dataset.ci==='qty'){const q=Math.round(num(t.value)*1000)/1000;if(q<=0)cart.items.splice(i,1);else it.qty=q}
-    else if(t.dataset.ci==='pr'){const p=get('productos',it.pid)||{};let v=num(t.value);const lk=cartCalc().lines[i].lista;if(+p.costo>0&&v<=+p.costo){if(!isAdmin()){toast(`No se puede vender por debajo del costo (${money(p.costo)})`,'bad');v=lk}else toast(`Ojo: ${money(v)} está por debajo o igual al costo (${money(p.costo)})`,'warn')}it.pm=Math.abs(v-lk)<0.001?null:v}
+    if(t.dataset.ci==='qty'){const pq0=presOf(get('productos',it.pid)),q=Math.round(num(t.value)*(it.u==='caja'&&pq0?pq0.c:1)*1000)/1000;if(q<=0)cart.items.splice(i,1);else it.qty=q}
+    else if(t.dataset.ci==='pr'){const p=get('productos',it.pid)||{};const pk0=presOf(p);let v=num(t.value)/(it.u==='caja'&&pk0?pk0.c:1);const lk=cartCalc().lines[i].lista;if(+p.costo>0&&v<=+p.costo){if(!isAdmin()){toast(`No se puede vender por debajo del costo (${money(p.costo)})`,'bad');v=lk}else toast(`Ojo: ${money(v)} está por debajo o igual al costo (${money(p.costo)})`,'warn')}it.pm=Math.abs(v-lk)<0.001?null:v}
     renderCart()};
   if(window.matchMedia('(min-width:1001px)').matches)setTimeout(()=>pq.focus(),50);
 };
@@ -809,7 +809,7 @@ async function startPayment(){
   draw()}
 function commitSale({metodo='efectivo',recibido=0,pct=0,ref='',inicial=0,metIni='efectivo',pendiente=false}={}){
   const c=cartCalc(),edit=cart.venta_id?get('ventas',cart.venta_id):null,caja=myCaja(),cl=cart.cliente_id?get('clientes',cart.cliente_id):null;
-  const items=c.lines.map(l=>({pid:l.p.id,codigo:l.p.codigo||'',nombre:l.p.nombre,unidad:l.p.unidad||'',qty:l.it.qty,precio:l.precio,lista:l.lista,costo:+l.p.costo||0,importe:l.importe,esq:l.it.esq||''}));
+  const items=c.lines.map(l=>({pid:l.p.id,codigo:l.p.codigo||'',nombre:l.p.nombre,unidad:l.p.unidad||'',qty:l.it.qty,precio:l.precio,lista:l.lista,costo:+l.p.costo||0,importe:l.importe,esq:l.it.esq||'',uc:(l.it.u==='caja'&&presOf(l.p))?presOf(l.p).c:0,un:(l.it.u==='caja'&&presOf(l.p))?presOf(l.p).n:''}));
   const v=edit?{...edit}:{id:uid(),folio:nextFolio(),fecha:new Date().toISOString(),dia:today(),usuario_id:U().id,caja_id:caja?caja.id:'',dispositivo:DEV};
   if(!edit){const l=locFresh(900000);if(l){v.lat=l.lat;v.lng=l.lng}}
   const oq={},nq={};(edit?edit.items:[]).forEach(i=>oq[i.pid]=(oq[i.pid]||0)+i.qty);items.forEach(i=>nq[i.pid]=(nq[i.pid]||0)+i.qty);
@@ -839,7 +839,7 @@ function afterSale({v,pago},paid){
   if(cfg().autoprint==1)setTimeout(()=>printSmart(ticketModel(v,null),ticketHTML(v,null)),200)}
 function reopenSale(id){const v=get('ventas',id);if(!v)return;
   if(cart.items.length&&!confirm('El carrito actual tiene productos. ¿Reemplazarlo con la venta '+v.folio+'?'))return;
-  cart={items:v.items.filter(i=>get('productos',i.pid)).map(i=>({pid:i.pid,qty:i.qty,pm:Math.abs(i.precio-i.lista)>0.001?i.precio:null,esq:i.esq||undefined})),cliente_id:v.cliente_id||'',esquema:v.esquema||'menudeo',total_neg:+v.descuento?v.total:null,venta_id:v.id,nota:v.nota||''};go('pos')}
+  cart={items:v.items.filter(i=>get('productos',i.pid)).map(i=>({pid:i.pid,qty:i.qty,pm:Math.abs(i.precio-i.lista)>0.001?i.precio:null,esq:i.esq||undefined,u:i.uc>0?'caja':undefined})),cliente_id:v.cliente_id||'',esquema:v.esquema||'menudeo',total_neg:+v.descuento?v.total:null,venta_id:v.id,nota:v.nota||''};go('pos')}
 async function cancelSale(id){
   const v=get('ventas',id);if(!v||v.cancelada)return;
   if(!await ask(`¿Cancelar la venta ${v.folio} por ${money(v.total)}? Se regresa el inventario y se registra la devolución del dinero.`,'Cancelar venta',true))return;
