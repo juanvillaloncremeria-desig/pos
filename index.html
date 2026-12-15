@@ -51,6 +51,7 @@ h2{font-size:20px}h3{font-size:16px}
 .vtab.on{border-color:var(--pri);background:var(--pri-soft)}.vtab b{font-size:13px}.vtab .x{position:absolute;right:4px;top:2px;width:22px;height:22px;display:grid;place-items:center;font-size:18px;color:var(--mut);border-radius:50%}
 .grp-h{display:flex;justify-content:space-between;gap:8px;padding:10px 4px 2px;font-size:13px;color:var(--mut);position:sticky;top:0;background:var(--bg);z-index:2}.grp-h b{color:var(--ink)}
 .line.fresh{animation:fresh 1.6s ease-out}@keyframes fresh{0%{background:var(--acc-soft)}100%{background:transparent}}
+.leaflet-container{isolation:isolate;z-index:0}#rmap{isolation:isolate;position:relative;z-index:0}
 #main.fit{overflow:hidden}
 #main.kfit{overflow:hidden;display:flex;flex-direction:column}#main.kfit .hd{flex:none}#main.kfit #cbody{flex:1;min-height:0}#main.kfit #cbody>.pos{height:100%}
 #tabs{display:none}
@@ -252,7 +253,7 @@ const del=(t,id)=>{const r=mem[t].get(id);if(r){r.deleted=1;save(t,r)}};
 function wipeAll(){return Promise.all(TABLES.map(t=>{mem[t]=new Map();return new Promise(r=>{if(!idb)return r();const q=idb.transaction(t,'readwrite').objectStore(t).clear();q.onsuccess=q.onerror=()=>r()})}))}
 
 /* ============ configuración ============ */
-const APP_VER='2026-12-15 c';
+const APP_VER='2026-12-15 d';
 const TEMAS={
  marino:{n:'Azul marino y oro',c:'#1f3b63',l:'--bg:#f4f6f9;--surf2:#eaeef4;--ink:#152033;--mut:#5a6678;--line:#dce2ea;--pri:#1f3b63;--pri-ink:#fff;--pri-soft:#e2eaf5;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0d121a;--surf:#151c28;--surf2:#1e2735;--ink:#e8edf5;--mut:#97a4b8;--line:#283345;--pri:#82a8dc;--pri-ink:#0a1424;--pri-soft:#1b2b44;--acc:#e0ad4a;--acc-soft:#3a2f14'},
  esmeralda:{n:'Verde esmeralda',c:'#17624a',l:'--bg:#f3f6f4;--surf2:#e8efeb;--ink:#14211b;--mut:#5c6d63;--line:#d8e2dc;--pri:#17624a;--pri-ink:#fff;--pri-soft:#dcefe6;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0e1512;--surf:#17211c;--surf2:#202c26;--ink:#e8f0ea;--mut:#98a99f;--line:#2b3a32;--pri:#4cb88a;--pri-ink:#04150d;--pri-soft:#15322a;--acc:#e0ad4a;--acc-soft:#3a2f14'},
