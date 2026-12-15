@@ -312,16 +312,76 @@ function imgPicker(m,sel,initial,{max=200,type='image/jpeg',name=''}={}){
   box.className='row';draw();return st}
 
 /* ============ geolocalización ============ */
-let loc=null;
-function getLoc(){return new Promise(res=>{if(!navigator.geolocation)return res(null);navigator.geolocation.getCurrentPosition(p=>{loc={lat:p.coords.latitude,lng:p.coords.longitude,ts:Date.now(),acc:p.coords.accuracy};res(loc)},()=>res(loc),{enableHighAccuracy:true,timeout:9000,maximumAge:30000})})}
-const locFresh=(ms=300000)=>loc&&Date.now()-loc.ts<ms?loc:null;
-function dist(a,b){if(!a||!b||a.lat==null||b.lat==null||a.lng==null||b.lng==null||a.lat===''||b.lat==='')return null;const R=6371000,t=x=>x*Math.PI/180,dl=t(b.lat-a.lat),dg=t(b.lng-a.lng),s=Math.sin(dl/2)**2+Math.cos(t(a.lat))*Math.cos(t(b.lat))*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(s))}
-const fmtDist=m=>m==null?'':m<1000?Math.round(m)+' m':(m/1000).toFixed(1)+' km';
-const hasLL=r=>r&&r.lat!==undefined&&r.lat!==''&&r.lat!==null&&r.lng!==undefined&&r.lng!==''&&r.lng!==null&&!isNaN(+r.lat);
-function mapUrl(r){if(hasLL(r))return`https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}`;if(r&&r.direccion)return`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(r.direccion)}`;return''}
-function routeUrl(r){if(hasLL(r))return`https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}`;if(r&&r.direccion)return`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(r.direccion)}`;return''}
-function touchUserLoc(force){const l=locFresh(600000);if(!l||!CU)return;const last=LS.get('uloc',0);if(!force&&Date.now()-last<300000)return;LS.set('uloc',Date.now());const u=get('usuarios',CU.id);if(u){u.ult_lat=l.lat;u.ult_lng=l.lng;u.ult_ts=new Date().toISOString();save('usuarios',u)}}
-function startTracking(){const tick=()=>{if(!document.hidden&&CU&&CU.rastrear!==0)getLoc().then(()=>touchUserLoc())};tick();setInterval(tick,180000)}
+let loc = null;
+let trackingTimer = null;
+
+// Coordenadas reales: null, '' y espacios NO cuentan (el 0 sí es válido)
+const hasLL = r => !!r && r.lat != null && r.lng != null &&
+  String(r.lat).trim() !== '' && String(r.lng).trim() !== '' &&
+  Number.isFinite(Number(r.lat)) && Number.isFinite(Number(r.lng));
+
+const locFresh = (ms = 300000) => (loc && Date.now() - loc.ts < ms) ? loc : null;
+
+function getLoc() {
+  return new Promise(res => {
+    if (!navigator.geolocation) return res(null);
+    navigator.geolocation.getCurrentPosition(
+      p => {
+        loc = { lat: p.coords.latitude, lng: p.coords.longitude, ts: Date.now(), acc: p.coords.accuracy };
+        res(loc);
+      },
+      () => res(locFresh()), // si falla, solo usa la última si es reciente
+      { enableHighAccuracy: true, timeout: 9000, maximumAge: 30000 }
+    );
+  });
+}
+
+function dist(a, b) {
+  if (!hasLL(a) || !hasLL(b)) return null;
+  const R = 6371000, rad = x => Number(x) * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+const fmtDist = m => m == null ? '' : m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(1) + ' km';
+
+function buildMapQuery(r) {
+  if (hasLL(r)) return `${Number(r.lat)},${Number(r.lng)}`;
+  if (r && r.direccion && String(r.direccion).trim()) return encodeURIComponent(String(r.direccion).trim());
+  return '';
+}
+const mapUrl   = r => { const q = buildMapQuery(r); return q ? `https://www.google.com/maps/search/?api=1&query=${q}` : ''; };
+const routeUrl = r => { const q = buildMapQuery(r); return q ? `https://www.google.com/maps/dir/?api=1&destination=${q}` : ''; };
+
+function touchUserLoc(force = false) {
+  const l = locFresh(600000);
+  if (!l || typeof CU === 'undefined' || !CU) return;
+  const now = Date.now(), last = LS.get('uloc', 0);
+  if (!force && now - last < 300000) return;
+  // Si no te moviste (menos de 25 m) guarda solo cada 30 min: menos escrituras y menos choques al sincronizar
+  const prev = LS.get('uloc_pos', null);
+  if (!force && prev && dist(prev, l) < 25 && now - last < 1800000) return;
+  const u = get('usuarios', CU.id);
+  if (!u) return;
+  LS.set('uloc', now);
+  LS.set('uloc_pos', { lat: l.lat, lng: l.lng });
+  u.ult_lat = l.lat;
+  u.ult_lng = l.lng;
+  u.ult_ts = new Date().toISOString();
+  save('usuarios', u);
+}
+
+function startTracking() {
+  if (trackingTimer) clearInterval(trackingTimer);
+  const tick = () => {
+    if (!document.hidden && typeof CU !== 'undefined' && CU && CU.rastrear !== 0) {
+      getLoc().then(() => touchUserLoc());
+    }
+  };
+  tick();
+  trackingTimer = setInterval(tick, 180000);
+}
 
 /* ============ escáner de código de barras (cámara) ============ */
 let zxP;
