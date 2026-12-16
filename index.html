@@ -206,6 +206,32 @@ h3{font-weight:700;letter-spacing:-.01em}
 .brand .logo{border-radius:11px}
 input,select,textarea{border-radius:12px}
 .swatches{display:flex;gap:10px;flex-wrap:wrap}.swatch{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:12px;border:2px solid var(--line);background:var(--surf);cursor:pointer;font-weight:650}.swatch.on{border-color:var(--pri)}.swatch i{width:22px;height:22px;border-radius:50%;display:block;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
+/* menú superior (escritorio) */
+.nav .ic,.moregrid button .ic{box-sizing:content-box;padding:7px;border-radius:12px;width:22px;height:22px}
+.nav[data-v=inicio] .ic,.moregrid button[data-v2=inicio] .ic{color:#3b6fd4;background:color-mix(in srgb,#3b6fd4 16%,transparent)}
+.nav[data-v=pos] .ic,.moregrid button[data-v2=pos] .ic{color:#1f9d55;background:color-mix(in srgb,#1f9d55 16%,transparent)}
+.nav[data-v=ventas] .ic,.moregrid button[data-v2=ventas] .ic{color:#7c5cd6;background:color-mix(in srgb,#7c5cd6 16%,transparent)}
+.nav[data-v=productos] .ic,.moregrid button[data-v2=productos] .ic{color:#d9822b;background:color-mix(in srgb,#d9822b 16%,transparent)}
+.nav[data-v=clientes] .ic,.moregrid button[data-v2=clientes] .ic{color:#0e9db0;background:color-mix(in srgb,#0e9db0 16%,transparent)}
+.nav[data-v=ruta] .ic,.moregrid button[data-v2=ruta] .ic{color:#d6455d;background:color-mix(in srgb,#d6455d 16%,transparent)}
+.nav[data-v=cobranza] .ic,.moregrid button[data-v2=cobranza] .ic{color:#c8941a;background:color-mix(in srgb,#c8941a 16%,transparent)}
+.nav[data-v=compras] .ic,.moregrid button[data-v2=compras] .ic{color:#9a6340;background:color-mix(in srgb,#9a6340 16%,transparent)}
+.nav[data-v=proveedores] .ic,.moregrid button[data-v2=proveedores] .ic{color:#5b6b7c;background:color-mix(in srgb,#5b6b7c 16%,transparent)}
+.nav[data-v=inventario] .ic,.moregrid button[data-v2=inventario] .ic{color:#2a8f8f;background:color-mix(in srgb,#2a8f8f 16%,transparent)}
+.nav[data-v=caja] .ic,.moregrid button[data-v2=caja] .ic{color:#2e9b4a;background:color-mix(in srgb,#2e9b4a 16%,transparent)}
+.nav[data-v=reportes] .ic,.moregrid button[data-v2=reportes] .ic{color:#b04bb5;background:color-mix(in srgb,#b04bb5 16%,transparent)}
+.nav[data-v=ajustes] .ic,.moregrid button[data-v2=ajustes] .ic{color:#66707d;background:color-mix(in srgb,#66707d 16%,transparent)}
+@media(min-width:861px){
+#app{display:flex;flex-direction:column}
+#side{flex:none;flex-direction:row;align-items:center;gap:4px;padding:6px 12px;border-right:0;border-bottom:1px solid var(--line);box-shadow:none;overflow-x:auto;overflow-y:hidden}
+.brand{padding:0 10px 0 2px;max-width:150px;font-size:13px;flex:none}
+.nav{flex-direction:column;justify-content:flex-start;gap:3px;width:auto;flex:none;padding:6px 7px;min-width:66px;font-size:12px;font-weight:650;text-align:center;border-radius:14px;box-shadow:none}
+.nav span:not(.dot){white-space:nowrap}
+.nav.on{background:var(--pri-soft);color:var(--pri);box-shadow:inset 0 -3px 0 var(--acc)}
+.nav .dot{position:absolute;top:1px;right:6px;margin:0}
+#wrap{flex:1;min-height:0;height:auto}
+}
+@media(min-width:861px) and (max-width:1150px){.brand div:last-child{display:none}.nav{min-width:64px;padding:6px 6px}}
 </style>
 <style id="pageStyle">@page{margin:0}</style>
 </head>
@@ -253,7 +279,7 @@ const del=(t,id)=>{const r=mem[t].get(id);if(r){r.deleted=1;save(t,r)}};
 function wipeAll(){return Promise.all(TABLES.map(t=>{mem[t]=new Map();return new Promise(r=>{if(!idb)return r();const q=idb.transaction(t,'readwrite').objectStore(t).clear();q.onsuccess=q.onerror=()=>r()})}))}
 
 /* ============ configuración ============ */
-const APP_VER='2026-12-16 c';
+const APP_VER='2026-12-16 e';
 const TEMAS={
  marino:{n:'Azul marino y oro',c:'#1f3b63',l:'--bg:#f4f6f9;--surf2:#eaeef4;--ink:#152033;--mut:#5a6678;--line:#dce2ea;--pri:#1f3b63;--pri-ink:#fff;--pri-soft:#e2eaf5;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0d121a;--surf:#151c28;--surf2:#1e2735;--ink:#e8edf5;--mut:#97a4b8;--line:#283345;--pri:#82a8dc;--pri-ink:#0a1424;--pri-soft:#1b2b44;--acc:#e0ad4a;--acc-soft:#3a2f14'},
  esmeralda:{n:'Verde esmeralda',c:'#17624a',l:'--bg:#f3f6f4;--surf2:#e8efeb;--ink:#14211b;--mut:#5c6d63;--line:#d8e2dc;--pri:#17624a;--pri-ink:#fff;--pri-soft:#dcefe6;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0e1512;--surf:#17211c;--surf2:#202c26;--ink:#e8f0ea;--mut:#98a99f;--line:#2b3a32;--pri:#4cb88a;--pri-ink:#04150d;--pri-soft:#15322a;--acc:#e0ad4a;--acc-soft:#3a2f14'},
@@ -683,17 +709,18 @@ function renderCart(){
 }
 V.pos=()=>{
   const mn=$('#main');
-  mn.innerHTML=`<div class="pos"><div class="pos-l"><div class="sticky-search"><input id="pq" placeholder="Buscar por nombre o escanear código…" autocomplete="off" value="${esc(posQ)}"><button class="btn" id="pscan" aria-label="Escanear con cámara">${ic('scan')}<span class="hide-s">Cámara</span></button></div><div class="cats" id="pcats"></div><div class="catalog" id="pcat"></div></div><div class="pos-r" id="pcart"></div></div><button class="cartbar" id="cbar"></button>`;
+  mn.innerHTML=`<div class="pos"><div class="pos-l"><div class="sticky-search"><input id="pq" placeholder="Buscar por nombre o escanear código…" autocomplete="off" value="${esc(posQ)}"><button class="btn" id="pclr" aria-label="Limpiar búsqueda" title="Limpiar búsqueda">✕<span class="hide-s"> Limpiar</span></button><button class="btn" id="pscan" aria-label="Escanear con cámara">${ic('scan')}<span class="hide-s">Cámara</span></button></div><div class="cats" id="pcats"></div><div class="catalog" id="pcat"></div></div><div class="pos-r" id="pcart"></div></div><button class="cartbar" id="cbar"></button>`;
   renderCats();renderCatalog();renderCart();
-  const pq=$('#pq');
+  const pq=$('#pq');const fine=matchMedia('(pointer:fine)').matches,fq=()=>{if(fine){pq.focus();pq.select()}};
+  $('#pclr').onclick=()=>{pq.value='';posQ='';renderCatalog();pq.focus()};setTimeout(fq,60);
   pq.addEventListener('input',debounce(()=>{posQ=pq.value;renderCatalog()},120));
   pq.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const v=pq.value.trim();if(!v)return;const exact=all('productos').find(p=>p.codigo&&String(p.codigo)===v);
-    if(exact){addProd(exact);pq.value='';posQ='';renderCatalog();return}
-    const a=posFilter();if(a.length===1){addProd(a[0]);pq.value='';posQ='';renderCatalog();return}
+    if(exact){addProd(exact);pq.value='';posQ='';renderCatalog();fq();return}
+    const a=posFilter();if(a.length===1){addProd(a[0]);pq.value='';posQ='';renderCatalog();fq();return}
     if(/^\d{6,}$/.test(v)){toast('Código no encontrado: '+v,'bad');if(canEditCat())ask(`¿Crear un producto con el código ${v}?`,'Crear').then(y=>{if(y)productForm(null,{codigo:v})})}});
   $('#pscan').onclick=()=>scanner(code=>{const p=all('productos').find(x=>x.codigo&&String(x.codigo)===code);if(p){addProd(p);toast('Agregado: '+p.nombre)}else{toast('Código no encontrado: '+code,'bad');if(canEditCat())ask(`¿Crear un producto con el código ${code}?`,'Crear').then(y=>{if(y)productForm(null,{codigo:code})})}},{continuous:true,title:'Escanear productos'});
   $('#pcats').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;posCat=b.dataset.c;renderCats();renderCatalog()};
-  $('#pcat').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=get('productos',b.dataset.p);if(p)addProd(p)};
+  $('#pcat').onclick=e=>{const b=e.target.closest('[data-p]');if(!b)return;const p=get('productos',b.dataset.p);if(p){addProd(p);if(fine&&!document.querySelector('.modal'))pq.focus()}};
   $('#cbar').onclick=()=>$('#pcart').classList.add('open');
   const cr=$('#pcart');
   cr.onclick=e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,i=+b.dataset.i;
@@ -835,8 +862,11 @@ async function startPayment(){
       :`<div class="hint">El crédito necesita un cliente.</div><button class="btn" data-do="cli">${ic('user')} Elegir cliente</button>`;
       const i=m.q('#ini');if(i){i.oninput=()=>{pay.inicial=i.value;upd()};m.q('#mi').value=pay.metIni;m.q('#mi').onchange=e=>pay.metIni=e.target.value}}
     upd()};
-  m.do.met=b=>{pay.metodo=b.dataset.k;m.qa('.seg button').forEach(x=>x.classList.toggle('on',x===b));draw()};
-  m.do.q=b=>{pay.recibido=b.dataset.x;m.q('#rec').value=pay.recibido;upd()};
+  const ek=e=>{if(!document.body.contains(m.q('#payok'))){document.removeEventListener('keydown',ek,true);return}
+    if(e.key!=='Enter'||e.target.id==='rec'||/^(BUTTON|TEXTAREA|SELECT)$/.test(e.target.tagName))return;e.preventDefault();const ok=m.q('#payok');if(ok&&!ok.disabled)m.do.ok()};
+  document.addEventListener('keydown',ek,true);
+  m.do.met=b=>{b.blur();pay.metodo=b.dataset.k;m.qa('.seg button').forEach(x=>x.classList.toggle('on',x===b));draw()};
+  m.do.q=b=>{b.blur();pay.recibido=b.dataset.x;m.q('#rec').value=pay.recibido;upd()};
   m.do.cli=()=>pickCliente(c=>{if(c){cart.cliente_id=c.id;renderCart();draw()}});
   m.do.ok=async()=>{
     const k=calc();
