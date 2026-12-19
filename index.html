@@ -281,7 +281,7 @@ const del=(t,id)=>{const r=mem[t].get(id);if(r){r.deleted=1;save(t,r)}};
 function wipeAll(){return Promise.all(TABLES.map(t=>{mem[t]=new Map();return new Promise(r=>{if(!idb)return r();const q=idb.transaction(t,'readwrite').objectStore(t).clear();q.onsuccess=q.onerror=()=>r()})}))}
 
 /* ============ configuración ============ */
-const APP_VER='2026-12-19 b';
+const APP_VER='2026-12-19 c';
 const TEMAS={
  marino:{n:'Azul marino y oro',c:'#1f3b63',l:'--bg:#f4f6f9;--surf2:#eaeef4;--ink:#152033;--mut:#5a6678;--line:#dce2ea;--pri:#1f3b63;--pri-ink:#fff;--pri-soft:#e2eaf5;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0d121a;--surf:#151c28;--surf2:#1e2735;--ink:#e8edf5;--mut:#97a4b8;--line:#283345;--pri:#82a8dc;--pri-ink:#0a1424;--pri-soft:#1b2b44;--acc:#e0ad4a;--acc-soft:#3a2f14'},
  esmeralda:{n:'Verde esmeralda',c:'#17624a',l:'--bg:#f3f6f4;--surf2:#e8efeb;--ink:#14211b;--mut:#5c6d63;--line:#d8e2dc;--pri:#17624a;--pri-ink:#fff;--pri-soft:#dcefe6;--acc:#c8922c;--acc-soft:#f9eccf',d:'--bg:#0e1512;--surf:#17211c;--surf2:#202c26;--ink:#e8f0ea;--mut:#98a99f;--line:#2b3a32;--pri:#4cb88a;--pri-ink:#04150d;--pri-soft:#15322a;--acc:#e0ad4a;--acc-soft:#3a2f14'},
@@ -613,9 +613,11 @@ function loginScreen(){
   </div></div>`;
     $$('[data-u]').forEach(b=>b.onclick=()=>{sel=get('usuarios',b.dataset.u);pin='';if(!sel.pin){enter(sel);return}draw()});
     const bk=$('[data-back]');if(bk)bk.onclick=()=>{sel=null;draw()};
-    $$('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(k==='⌫')pin=pin.slice(0,-1);else if(k==='OK'){if(hashPin(pin)===sel.pin)return enter(sel);toast('PIN incorrecto','bad');pin=''}else pin+=k;draw()})};
+    $$('[data-k]').forEach(b=>b.onclick=()=>{const k=b.dataset.k;if(k==='⌫')pin=pin.slice(0,-1);else if(k==='OK'){if(pinLocked()){pin='';draw();return}if(hashPin(pin)===sel.pin){pinFail(true);return enter(sel)}pinFail();toast('PIN incorrecto','bad');pin=''}else pin+=k;draw()})};
+  const pinLocked=()=>{const t=+LS.get('pin_lock',0);if(t>Date.now()){toast('Demasiados intentos. Espera '+Math.ceil((t-Date.now())/1000)+' segundos','bad');return true}return false};
+  const pinFail=ok=>{if(ok){LS.set('pin_n',0);return}const n=(+LS.get('pin_n',0))+1;LS.set('pin_n',n);if(n>=5){LS.set('pin_lock',Date.now()+60000);LS.set('pin_n',0)}};
   const enter=u=>{CU=u;LS.set('ses',u.id);boot2()};
-  const kd=e=>{if(!sel||!$('[data-k]')){return}if(/^\d$/.test(e.key)){pin+=e.key;draw()}else if(e.key==='Backspace'){pin=pin.slice(0,-1);draw()}else if(e.key==='Enter'){if(hashPin(pin)===sel.pin)enter(sel);else{toast('PIN incorrecto','bad');pin='';draw()}}};
+  const kd=e=>{if(!sel||!$('[data-k]')){return}if(/^\d$/.test(e.key)){pin+=e.key;draw()}else if(e.key==='Backspace'){pin=pin.slice(0,-1);draw()}else if(e.key==='Enter'){if(pinLocked()){pin='';draw();return}if(hashPin(pin)===sel.pin){pinFail(true);enter(sel)}else{pinFail();toast('PIN incorrecto','bad');pin='';draw()}}};
   document.removeEventListener('keydown',window._kd||(()=>{}));window._kd=kd;document.addEventListener('keydown',kd);
   draw();
 }
@@ -776,7 +778,7 @@ function cajaTotals(c){
   const ent=r2(sumBy(mv.filter(x=>x.tipo==='entrada'),x=>x.monto)),sal=r2(sumBy(mv.filter(x=>x.tipo==='salida'),x=>x.monto));
   const vs=all('ventas').filter(v=>v.caja_id===c.id&&!v.cancelada),totalVentas=r2(sumBy(vs,v=>v.total));
   const cobVenta=r2(sumBy(ps.filter(p=>p.tipo==='venta'),p=>p.monto)),abonos=r2(sumBy(ps.filter(p=>p.tipo==='abono'),p=>p.monto));
-  return{ef,tj,tr,ent,sal,recargo:r2(sumBy(ps,p=>p.recargo)),nVentas:vs.length,totalVentas,credito:r2(Math.max(0,totalVentas-cobVenta)),abonos,esperado:r2((+c.fondo||0)+ef+ent-sal),mv,ps}}
+  return{ef,tj,tr,ent,sal,recargo:r2(sumBy(ps,p=>p.recargo)),nVentas:vs.length,totalVentas,credito:r2(Math.max(0,totalVentas-cobVenta)),abonos,dev:r2(-sumBy(ps.filter(p=>p.tipo==='devolucion'),p=>p.monto)),esperado:r2((+c.fondo||0)+ef+ent-sal),mv,ps}}
 
 /* ---- cobro ---- */
 function pedidoText(v){const cl=v.cliente_id&&get('clientes',v.cliente_id),n=(v.cliente_nombre||'').split(' ')[0];
@@ -965,7 +967,8 @@ async function cancelSale(id){
   if(!await ask(`¿Cancelar la venta ${v.folio} por ${money(v.total)}? Se regresa el inventario y se registra la devolución del dinero.`,'Cancelar venta',true))return;
   const hayPagos=pagosDe(v.id).length>0;let caja=myCaja();if(hayPagos&&!caja){caja=await needCaja();if(!caja)return}
   (v.items||[]).forEach(i=>addMov(i.pid,i.qty,'cancelacion',v.id,v.folio));
-  pagosDe(v.id).filter(p=>p.monto>0).forEach(p=>save('pagos',{id:uid(),venta_id:v.id,folio:v.folio,cliente_id:v.cliente_id,tipo:'devolucion',monto:-p.monto,metodo:p.metodo,recargo:-(p.recargo||0),cobrado:-(p.cobrado||p.monto),caja_id:caja.id,usuario_id:U().id,fecha:new Date().toISOString(),dia:today()}));
+  {const net={};pagosDe(v.id).forEach(p=>{const n=net[p.metodo]||(net[p.metodo]={monto:0,recargo:0,cobrado:0});n.monto+=+p.monto||0;n.recargo+=+p.recargo||0;n.cobrado+=(p.cobrado!=null?+p.cobrado:+p.monto)||0});
+  Object.entries(net).forEach(([met,n])=>{if(n.monto>0.004)save('pagos',{id:uid(),venta_id:v.id,folio:v.folio,cliente_id:v.cliente_id,tipo:'devolucion',monto:-r2(n.monto),metodo:met,recargo:-r2(n.recargo),cobrado:-r2(n.cobrado||n.monto),caja_id:caja.id,usuario_id:U().id,fecha:new Date().toISOString(),dia:today()})})}
   v.cancelada=1;v.saldo=0;v.estado='cancelada';save('ventas',v);toast('Venta cancelada');renderTop()}
 
 /* ============ selectores compartidos ============ */
@@ -1664,7 +1667,7 @@ function cierreDoc(c){
   const t=c.estado==='cerrada'&&c.resumen&&typeof c.resumen==='object'?c.resumen:cajaTotals(c),cf=cfg();
   const R=[{t:'c',text:cf.negocio,big:1},{t:'hr'},{t:'c',big:1,text:c.estado==='cerrada'?'CIERRE DE CAJA':'CORTE PARCIAL DE CAJA'},{t:'kv',a:'Cajero',b:c.usuario||''},{t:'kv',a:'Apertura',b:fmtDT(c.apertura)},{t:'kv',a:c.estado==='cerrada'?'Cierre':'Corte',b:fmtDT(c.cierre||new Date().toISOString())},{t:'hr'},
   {t:'kv',a:'Ventas ('+t.nVentas+')',b:money(t.totalVentas)},{t:'kv',a:'  A crédito/pendiente',b:money(t.credito)},{t:'kv',a:'Abonos cobrados',b:money(t.abonos)},{t:'hr'},
-  {t:'kv',a:'Fondo inicial',b:money(c.fondo)},{t:'kv',a:'Efectivo cobrado',b:money(t.ef)},{t:'kv',a:'Entradas de efectivo',b:money(t.ent)},{t:'kv',a:'Salidas / gastos',b:money(-t.sal)},{t:'kv',a:'EFECTIVO ESPERADO',b:money(t.esperado),big:1},
+  {t:'kv',a:'Fondo inicial',b:money(c.fondo)},{t:'kv',a:'Efectivo cobrado',b:money(t.ef)},{t:'kv',a:'Entradas de efectivo',b:money(t.ent)},{t:'kv',a:'Salidas / gastos',b:money(-t.sal)},...(t.dev>0?[{t:'kv',a:'Devoluciones a clientes',b:money(-t.dev)}]:[]),{t:'kv',a:'EFECTIVO ESPERADO',b:money(t.esperado),big:1},
   ...(c.estado==='cerrada'?[{t:'kv',a:'Efectivo contado',b:money(c.contado),big:1},{t:'kv',a:'Diferencia',b:money(c.diferencia),big:1}]:[]),{t:'hr'},
   {t:'kv',a:'Tarjeta',b:money(t.tj)},{t:'kv',a:'Transferencias',b:money(t.tr)},...(t.recargo?[{t:'kv',a:'  (incluye recargos)',b:money(t.recargo)}]:[]),{t:'kv',a:'Total cobrado',b:money(t.ef+t.tj+t.tr),big:1}];
   if(c.nota)R.push({t:'hr'},{t:'c',text:c.nota});
@@ -1678,7 +1681,7 @@ V.caja=()=>{
   else{const t=cajaTotals(caja);
     h+=`<div class="card" style="margin-bottom:14px"><div class="row wrap"><div class="sp"><h3>Caja abierta</h3><div class="mut sm">Desde ${fmtDT(caja.apertura)} · ${esc(caja.usuario||'')}</div></div><button class="btn" data-a="mov" data-t="entrada">${ic('plus')} Entrada</button><button class="btn" data-a="mov" data-t="salida">${ic('minus')} Salida / gasto</button><button class="btn" data-a="parcial">${ic('print')} Corte parcial</button><button class="btn bad" data-a="cerrar">Cerrar caja</button></div>
     <div class="grid g3" style="margin-top:12px"><div class="kpi"><div class="l">Efectivo esperado en caja</div><div class="v" style="color:var(--pri)">${money(t.esperado)}</div></div><div class="kpi"><div class="l">Ventas del turno (${t.nVentas})</div><div class="v">${money(t.totalVentas)}</div></div><div class="kpi"><div class="l">Total cobrado</div><div class="v">${money(t.ef+t.tj+t.tr)}</div></div></div>
-    <table style="margin-top:10px"><tbody><tr><td>Fondo inicial</td><td class="r num">${money(caja.fondo)}</td></tr><tr><td>Efectivo cobrado (ventas y abonos)</td><td class="r num">${money(t.ef)}</td></tr><tr><td>Entradas de efectivo</td><td class="r num">${money(t.ent)}</td></tr><tr><td>Salidas / gastos / compras</td><td class="r num">${money(-t.sal)}</td></tr><tr><td>Tarjeta${t.recargo?` <span class="xs mut">(incl. recargo ${money(t.recargo)})</span>`:''}</td><td class="r num">${money(t.tj)}</td></tr><tr><td>Transferencias</td><td class="r num">${money(t.tr)}</td></tr><tr><td>Vendido a crédito / pendiente</td><td class="r num">${money(t.credito)}</td></tr><tr><td>Abonos recibidos</td><td class="r num">${money(t.abonos)}</td></tr></tbody></table>
+    <table style="margin-top:10px"><tbody><tr><td>Fondo inicial</td><td class="r num">${money(caja.fondo)}</td></tr><tr><td>Efectivo cobrado (ventas y abonos)</td><td class="r num">${money(t.ef)}</td></tr><tr><td>Entradas de efectivo</td><td class="r num">${money(t.ent)}</td></tr><tr><td>Salidas / gastos / compras</td><td class="r num">${money(-t.sal)}</td></tr>${t.dev>0?`<tr><td>Devoluciones a clientes <span class="xs mut">(ya descontadas arriba)</span></td><td class="r num">${money(-t.dev)}</td></tr>`:''}<tr><td>Tarjeta${t.recargo?` <span class="xs mut">(incl. recargo ${money(t.recargo)})</span>`:''}</td><td class="r num">${money(t.tj)}</td></tr><tr><td>Transferencias</td><td class="r num">${money(t.tr)}</td></tr><tr><td>Vendido a crédito / pendiente</td><td class="r num">${money(t.credito)}</td></tr><tr><td>Abonos recibidos</td><td class="r num">${money(t.abonos)}</td></tr></tbody></table>
     ${t.mv.length?`<h3 style="margin:12px 0 6px">Movimientos de efectivo</h3><div class="list">${t.mv.map(x=>`<div class="row"><span class="badge ${x.tipo==='entrada'?'ok':'bad'}">${x.tipo}</span><div class="sp ell">${esc(x.concepto)}</div><b class="num">${money(x.monto)}</b></div>`).join('')}</div>`:''}</div>`}
   if(abiertas.length)h+=`<div class="card" style="margin-bottom:14px"><h3>Otras cajas abiertas</h3><div class="list" style="margin-top:8px">${abiertas.map(c=>`<div class="row"><div class="sp">${esc(c.usuario)} · desde ${fmtDT(c.apertura)}</div><button class="btn sm bad" data-a="cerrar2" data-id="${c.id}">Cerrar</button></div>`).join('')}</div></div>`;
   if(can('reportes')){const d=today(),cs=all('cajas').filter(c=>c.dia===d);if(cs.length){const ts=cs.map(c=>cajaTotals(c));h+=`<div class="card" style="margin-bottom:14px"><h3>Corte del día (${cs.length} caja${cs.length>1?'s':''})</h3><div class="grid g3" style="margin-top:8px"><div class="kpi"><div class="l">Ventas</div><div class="v">${money(sumBy(ts,t=>t.totalVentas))}</div></div><div class="kpi"><div class="l">Efectivo</div><div class="v">${money(sumBy(ts,t=>t.ef))}</div></div><div class="kpi"><div class="l">Tarjeta + transf.</div><div class="v">${money(sumBy(ts,t=>t.tj+t.tr))}</div></div></div></div>`}}
